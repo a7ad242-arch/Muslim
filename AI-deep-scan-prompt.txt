@@ -1,0 +1,31 @@
+You are a senior web engineer and security auditor. I am attaching a ZIP of my app "Muslim" — an Islamic Progressive Web App (vanilla JavaScript ES modules, no build step, flat files) hosted on Netlify, using Firebase Auth + Firestore, a service worker for offline use, Leaflet + OpenStreetMap for a mosque map, and the Web Speech API for Quran recitation checking (Tasmee').
+
+I have no computer — only a phone — so every fix you give me must be a complete replacement file (or an exact "find this line → replace with this line") that I can paste into GitHub from my phone.
+
+STEP 1 — Unzip and inventory
+- List every file with its size and one line on what it does.
+- Draw the module import graph (which file imports which) and flag any import that points to a file or export that does not exist.
+
+STEP 2 — Deep scan. Read EVERY file line by line. Check:
+1. Bugs: syntax errors, undefined variables, wrong imports/exports, async/await mistakes, unhandled promise rejections, race conditions, memory leaks (event listeners or timers never removed when a screen closes), null/undefined access, off-by-one errors, timezone/date bugs (prayer times, Hijri dates, streaks that reset at midnight).
+2. Security: firestore.rules (can any user read or write another family's data, children's live location or check-ins? can someone make themselves the owner?), XSS (any user text put into innerHTML without escaping), open redirects, secrets in files (the Firebase web apiKey in config.js is public by design — do NOT flag it — but flag any service-account key, password or private token), Content-Security-Policy and headers in netlify.toml.
+3. Privacy & child safety: location sharing must stay visible on the child's phone, only the linked parent may read it, pairing codes must expire, nothing personal in URLs or logs.
+4. Offline / service worker: is every file in the precache list? stale cache after an update? audio range requests? what breaks with no internet?
+5. PWA: manifest, icons, iOS Home Screen behaviour, install flow.
+6. Performance: slow startup, large downloads, unnecessary re-renders, IndexedDB usage, Firestore read counts (cost on the free plan).
+7. Accessibility: contrast, touch targets (min 44px), labels for screen readers, keyboard focus, reduced motion, large-text mode.
+8. Internationalisation: every t('key') must exist in English and Arabic; RTL layout problems; numbers and percentages in Arabic.
+9. Correctness of Islamic content: prayer-time calculation methods, Qibla direction maths, Quran text/ayah numbering, adhkar and hadith references. Flag anything doubtful, but do not invent religious content.
+10. UI/UX: confusing screens, missing loading/empty/error states, text overflowing on a 375px-wide phone.
+
+STEP 3 — Report. Reply with a table:
+| # | Severity (Critical / High / Medium / Low) | File:line | Problem | Why it matters | Exact fix |
+Sort by severity. Then give:
+- Top 10 improvements (new features or UX upgrades) ranked by value vs effort.
+- A score out of 10 for: stability, security, performance, accessibility, design.
+
+STEP 4 — Apply the fixes. For each Critical and High item, give the full corrected file (whole file, not a snippet). Do not change config.js values. Keep the flat file structure (no folders, no build tools, no npm).
+
+STEP 5 — Re-scan. After applying your fixes, scan the changed files again and list any NEW problem your fixes caused. Repeat until there are no Critical or High issues left, then tell me "Deep scan complete" with the final scores.
+
+Rules: be specific (file and line), do not guess — if you are not sure something is a bug, say "Needs testing" and tell me how to test it on my phone. Explain in simple English.

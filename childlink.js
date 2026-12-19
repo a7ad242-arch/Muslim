@@ -20,8 +20,12 @@ const err = code => { const e = new Error(code); e.code = code; return e; };
 export async function createPairCode(kid) {
   if (!liveAvailable() || !account.user) throw err('needLive');
   const { F, db } = fb();
+  // cryptographically secure, unbiased (rejection sampling)
   let code = '';
-  for (let i = 0; i < 6; i++) code += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)];
+  while (code.length < 6) {
+    const b = crypto.getRandomValues(new Uint8Array(12));
+    for (const x of b) if (x < 248 && code.length < 6) code += CODE_CHARS[x % 31];
+  }
   await F.setDoc(F.doc(db, 'pairCodes', code), { parentUid: account.uid, parentName: account.user.name, kidId: kid.id, kidName: kid.name, expiresAt: Date.now() + 15 * 60000 });
   return code;
 }
@@ -40,11 +44,16 @@ export async function linkWithCode(code) {
   if (code.length !== 6) throw err('badCode');
   const uid = account.childUid || await account.signInAnon();
   const { F, db } = fb();
-  const s = await F.getDoc(F.doc(db, 'pairCodes', code));
-  if (!s.exists() || s.data().expiresAt < Date.now()) throw err('badCode');
+  let s;
+  try { s = await F.getDoc(F.doc(db, 'pairCodes', code)); } catch (e) { throw err('badCode'); }
+  if (!s.exists() || s.data().expiresAt < Date.now() || s.data().usedBy) throw err('badCode');
   const c = s.data();
   const link = { parentUid: c.parentUid, parentName: c.parentName || '', kidId: c.kidId, kidName: c.kidName || '', code, at: Date.now() };
-  await F.setDoc(F.doc(db, 'links', uid), link);
+  // claim the one-time code and create the link in ONE atomic batch (rules check both)
+  const batch = F.writeBatch(db);
+  batch.update(F.doc(db, 'pairCodes', code), { usedBy: uid });
+  batch.set(F.doc(db, 'links', uid), link);
+  try { await batch.commit(); } catch (e) { throw err('badCode'); }
   account.setChildLink(link);
   settings.shareLocation = true;
   settings.activeProfile = link.kidId;

@@ -1,6 +1,7 @@
 // Profiles (parent + kids) and learning progress (stars, lessons, Quran journey, prayer tracker, streak)
 import { account } from './auth.js';
 import { settings, store } from './util.js';
+import { updateBadges } from './achievements.js';
 
 export const AVATARS = ['🧒', '👦', '👧', '🧕', '👳', '🧑', '👶', '🌙', '⭐', '🌟', '🦁', '🐪', '🐱', '🦋', '🌸', '🌴', '📖', '🕌'];
 export const todayStr = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -50,6 +51,8 @@ class Family extends EventTarget {
       p.streak.count = p.streak.last === todayStr(y) ? p.streak.count + 1 : 1;
       p.streak.last = td;
     }
+    const fresh = updateBadges(p);
+    if (fresh.length) setTimeout(() => this.dispatchEvent(new CustomEvent('badges', { detail: { ids: fresh, name: prof.name } })), 400);
     if (prof.isKid) {
       const kid = this.kids.find(k => k.id === prof.id);
       kid.progress = p;
@@ -75,10 +78,16 @@ class Family extends EventTarget {
   markRead(idx, pages, done = true) {
     return this.update(p => {
       p.read = p.read || {};
-      if (done && !p.read[idx]) { p.read[idx] = Date.now(); p.pages = (p.pages || 0) + pages; p.stars += 2; }
-      if (!done && p.read[idx]) { delete p.read[idx]; p.pages = Math.max(0, (p.pages || 0) - pages); p.stars = Math.max(0, p.stars - 2); }
-      p.pagesByDay = p.pagesByDay || {}; const d = todayStr();
-      if (done) p.pagesByDay[d] = (p.pagesByDay[d] || 0) + pages;
+      p.pagesByDay = p.pagesByDay || {};
+      if (done && !p.read[idx]) {
+        p.read[idx] = Date.now(); p.pages = (p.pages || 0) + pages; p.stars += 2;
+        const d = todayStr(); p.pagesByDay[d] = (p.pagesByDay[d] || 0) + pages;
+      }
+      if (!done && p.read[idx]) {
+        const d = todayStr(new Date(typeof p.read[idx] === 'number' ? p.read[idx] : Date.now()));
+        if (p.pagesByDay[d]) { p.pagesByDay[d] = Math.max(0, p.pagesByDay[d] - pages); if (!p.pagesByDay[d]) delete p.pagesByDay[d]; }
+        delete p.read[idx]; p.pages = Math.max(0, (p.pages || 0) - pages); p.stars = Math.max(0, p.stars - 2);
+      }
     });
   }
   setHifz(surah, status) {
@@ -87,6 +96,14 @@ class Family extends EventTarget {
       const was = p.hifz[surah] && p.hifz[surah].status;
       if (status) p.hifz[surah] = { status, at: Date.now() }; else delete p.hifz[surah];
       if (status === 'done' && was !== 'done') p.stars += 5;
+    });
+  }
+  recordTasmee(surah, score) {
+    return this.update(p => {
+      p.tasmee = p.tasmee || {};
+      const prev = p.tasmee[surah] || { best: 0, count: 0 };
+      p.tasmee[surah] = { best: Math.max(prev.best, score), last: score, count: prev.count + 1, at: Date.now() };
+      p.stars += score >= 95 ? 5 : score >= 80 ? 3 : score >= 50 ? 1 : 0;
     });
   }
   togglePrayer(prayer, date = todayStr()) {

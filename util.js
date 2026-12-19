@@ -11,6 +11,7 @@ export const DEVICE_TZ = deviceTz;
 export const DEFAULTS = {
   lang: (() => { const l = (navigator.language || 'en').toLowerCase().slice(0, 2); return ['ar', 'en', 'ur', 'id', 'tr', 'fr', 'bn', 'ms', 'fa', 'ru', 'es', 'de', 'hi', 'sw', 'so'].includes(l) ? l : 'en'; })(),
   theme: 'auto',
+  largeText: false,
   onboarded: false,
   location: null,           // {lat,lng,name,nameAr,cc,tz,source}
   method: null,             // null → auto by country

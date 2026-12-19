@@ -42,15 +42,16 @@ self.addEventListener('message', e => { if (e.data === 'skipWaiting') self.skipW
 function rangeResponse(req, res) {
   const range = req.headers.get('range');
   if (!range || res.type === 'opaque' || res.status !== 200) return res;
-  return res.arrayBuffer().then(buf => {
-    const size = buf.byteLength;
+  // Blob slices are read lazily from disk, so a long recitation is not loaded fully into memory
+  return res.blob().then(buf => {
+    const size = buf.size;
     const m = /bytes=(\d*)-(\d*)/.exec(range) || [];
     let start = m[1] ? parseInt(m[1], 10) : 0;
     let end = m[2] ? parseInt(m[2], 10) : size - 1;
     if (!m[1] && m[2]) { start = Math.max(0, size - parseInt(m[2], 10)); end = size - 1; }
     end = Math.min(end, size - 1);
     if (start > end || start >= size) return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${size}` } });
-    return new Response(buf.slice(start, end + 1), {
+    return new Response(buf.slice(start, end + 1, res.headers.get('Content-Type') || 'audio/mpeg'), {
       status: 206, statusText: 'Partial Content',
       headers: { 'Content-Type': res.headers.get('Content-Type') || 'audio/mpeg', 'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': String(end - start + 1), 'Accept-Ranges': 'bytes' }
     });

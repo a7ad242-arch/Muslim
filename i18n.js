@@ -1,7 +1,7 @@
 // Translations (Arabic / English full; 13 more languages in i18n-extra.js)
 import { settings } from './util.js';
 import { EN2, AR2 } from './i18n-new.js';
-import { EN3, AR3 } from './i18n-map.js';
+import { EN3, AR3, EN4, AR4 } from './i18n-map.js';
 
 const en = {
   appName: 'Muslim', tagline: 'Quran · Prayer · Qibla',
@@ -150,7 +150,7 @@ const ar = {
 };
 
 import { EXTRA } from './i18n-extra.js';
-Object.assign(en, EN2, EN3); Object.assign(ar, AR2, AR3);
+Object.assign(en, EN2, EN3, EN4); Object.assign(ar, AR2, AR3, AR4);
 const dicts = { en, ar, ...EXTRA };
 export const LANGS = [
   { code: 'ar', name: 'العربية', en: 'Arabic', rtl: true },

@@ -9,10 +9,16 @@ import { ayahOfDay } from './quran.js';
 import { SURAHS } from './surahs.js';
 import { requestNotifications, notifSupported } from './adhan.js';
 import { HADITHS } from './hadith.js';
+import { ATHKAR } from './adhkar.js';
+const todayKeyLocal = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
 import { family, todayStr } from './family.js';
 import { account } from './auth.js';
 import { ADHAN_PRAYERS } from './prayer.js';
 
+function greeting() {
+  const h = new Date().getHours();
+  return h < 12 ? t('goodMorning') : h < 17 ? t('goodAfternoon') : t('goodEvening');
+}
 const P_ICON = { fajr: 'moon', sunrise: 'sunrise', dhuhr: 'sun', asr: 'sun', maghrib: 'sunset', isha: 'moon' };
 
 export async function render(el) {
@@ -40,9 +46,10 @@ export async function render(el) {
     <header class="hero">
       <div class="hero-pattern"></div>
       <div class="hero-top">
-        <a class="loc-chip" href="#/settings?sec=location">${icon('pin')}<span>${esc(locationName(settings.location))}</span></a>
+        <div class="greet"><small>${esc(greeting())}</small><b>${esc(t('salam'))}${family.active().name ? '، ' + esc(family.active().name) : ''} 👋</b></div>
         <a class="icon-btn on-dark" href="#/settings" aria-label="${esc(t('settings'))}">${icon('settings')}</a>
       </div>
+      <a class="loc-chip" href="#/settings?sec=location">${icon('pin')}<span>${esc(locationName(settings.location))}</span></a>
       <div class="hero-dates"><div id="h-hijri" class="hijri"></div><div id="h-greg" class="greg"></div></div>
       <div class="next-wrap">
         <div class="ring"><svg viewBox="0 0 120 120"><circle class="ring-bg" cx="60" cy="60" r="54"/><circle id="h-ring" class="ring-fg" cx="60" cy="60" r="54" stroke-dasharray="339.3" stroke-dashoffset="339.3"/></svg>
@@ -57,23 +64,24 @@ export async function render(el) {
     </header>
 
     <div id="h-ann"></div>
+    <section class="card today-card" id="h-track"></section>
     <section class="card prayers" id="h-prayers"></section>
     <div class="method-note"><a href="#/settings?sec=prayer">${icon('info')} <span id="h-method"></span></a></div>
-
     <section class="card ramadan" id="h-ramadan" hidden></section>
 
+    <h3 class="section-title">${esc(t('quickAccess'))}</h3>
     <section class="quick-grid">
-      <a href="#/qibla" class="quick">${icon('kaaba')}<span>${esc(t('qibla'))}</span></a>
-      <a href="${lastRead ? `#/read/${lastRead.s}?a=${lastRead.a}` : '#/quran'}" class="quick">${icon('book')}<span>${esc(lastRead ? t('continueReading') : t('quran'))}</span></a>
-      <a href="#/athkar/${isMorning() ? 'morning' : 'evening'}" class="quick">${icon(isMorning() ? 'sunrise' : 'sunset')}<span>${esc(isMorning() ? t('morningAthkar') : t('eveningAthkar'))}</span></a>
-      <a href="#/tasbih" class="quick">${icon('beads')}<span>${esc(t('tasbih'))}</span></a>
-      <a href="#/listen" class="quick">${icon('headphones')}<span>${esc(t('listen'))}</span></a>
-      <a href="#/mosques" class="quick">${icon('mosque')}<span>${esc(t('mosqueMapShort'))}</span></a>
-      <a href="#/learn" class="quick">${icon('star')}<span>${esc(t('learn'))}</span></a>
-      <a href="#/family" class="quick">${icon('hands')}<span>${esc(t('parentsPanel'))}</span></a>
+      <a href="#/qibla" class="quick q1">${icon('kaaba')}<span>${esc(t('qibla'))}</span></a>
+      <a href="${lastRead ? `#/read/${lastRead.s}?a=${lastRead.a}` : '#/quran'}" class="quick q2">${icon('book')}<span>${esc(lastRead ? t('continueReading') : t('quran'))}</span></a>
+      <a href="#/athkar/${isMorning() ? 'morning' : 'evening'}" class="quick q3">${icon(isMorning() ? 'sunrise' : 'sunset')}<span>${esc(isMorning() ? t('morningAthkar') : t('eveningAthkar'))}</span></a>
+      <a href="#/learn/hifz" class="quick q4"><i class="ic qe">🎙️</i><span>${esc(t('tasmee'))}</span></a>
+      <a href="#/tasbih" class="quick q5">${icon('beads')}<span>${esc(t('tasbih'))}</span></a>
+      <a href="#/mosques" class="quick q6">${icon('mosque')}<span>${esc(t('mosqueMapShort'))}</span></a>
+      <a href="#/achievements" class="quick q7"><i class="ic qe">🏅</i><span>${esc(t('achievements'))}</span></a>
+      <a href="#/listen" class="quick q8">${icon('headphones')}<span>${esc(t('listen'))}</span></a>
     </section>
 
-    <section class="card tracker" id="h-track"></section>
+    <section class="card fam-card" id="h-fam" hidden></section>
     <section class="card night-card" id="h-night"></section>
     <section class="card ayah-day" id="h-ayah"></section>
     <section class="card ayah-day" id="h-hadith"></section>
@@ -195,12 +203,33 @@ export async function render(el) {
     const act = family.active();
     const day = ((act.progress || {}).prayers || {})[todayStr()] || {};
     const done = ADHAN_PRAYERS.filter(p => day[p]).length;
-    box.innerHTML = `<div class="card-head">${icon('check')} <b>${esc(t('prayerTracker'))}</b><button class="profile-chip sm" id="h-prof"><span>${esc(act.avatar || '🙂')}</span><b>${esc(act.name || t('me'))}</b></button></div>
+    const prog = act.progress || {};
+    const goal = act.isKid ? (act.goal || 2) : 2;
+    const pagesToday = (prog.pagesByDay || {})[todayStr()] || 0;
+    const ak = store.get('athkarProgress', {});
+    const akDone = k => ak.date === todayKeyLocal() && ATHKAR[k].items.every((_, i) => ak[k] && ak[k][i] === 0);
+    const lessonToday = Object.values(prog.lessons || {}).some(l => l.at && todayStr(new Date(l.at)) === todayStr());
+    const goals = [
+      { ok: done === 5, ic: '🕌', txt: t('goalPrayers', { n: num(done) }), href: '' },
+      { ok: pagesToday >= goal, ic: '📖', txt: t('goalPages', { a: num(pagesToday), b: num(goal) }), href: '#/learn/read' },
+      { ok: akDone('morning'), ic: '🌅', txt: t('morningAthkar'), href: '#/athkar/morning' },
+      { ok: akDone('evening'), ic: '🌇', txt: t('eveningAthkar'), href: '#/athkar/evening' },
+      { ok: lessonToday, ic: '🎓', txt: t('goalLesson'), href: '#/learn' }
+    ];
+    const pct = Math.round(goals.filter(g => g.ok).length / goals.length * 100);
+    box.innerHTML = `<div class="today-head"><div class="ring xs"><svg viewBox="0 0 120 120"><circle class="ring-bg" cx="60" cy="60" r="50"/><circle class="ring-fg" cx="60" cy="60" r="50" stroke-dasharray="314.2" stroke-dashoffset="${(314.2 * (1 - pct / 100)).toFixed(1)}"/></svg><div class="ring-in"><b>${num(pct)}%</b></div></div>
+        <div class="grow"><b>${esc(t('todayPlan'))}</b><small class="muted block">${esc(t('prayerTracker'))}</small></div>
+        <button class="profile-chip sm" id="h-prof"><span>${esc(act.avatar || '🙂')}</span><b>${esc(act.name || t('me'))}</b></button></div>
       <div class="track-row">${ADHAN_PRAYERS.map(p => {
         const can = Date.now() >= st.today[p];
         return `<button class="track ${day[p] ? 'on' : ''}" data-p="${p}" ${can || day[p] ? '' : 'disabled'}><span>${day[p] ? '✓' : ''}</span><small>${esc(t('p_' + (p === 'dhuhr' && st.today.friday ? 'jumuah' : p)))}</small></button>`;
       }).join('')}</div>
-      <small class="muted">${esc(t('prayedToday', { n: num(done) }))}</small>`;
+      <div class="goals">${goals.slice(1).map(g => `<a class="goal ${g.ok ? 'ok' : ''}" href="${g.href}"><span>${g.ok ? '✅' : g.ic}</span>${esc(g.txt)}</a>`).join('')}</div>`;
+    // family board on home
+    const fam = el.querySelector('#h-fam');
+    if (fam && family.kids.length) {
+      import('./v-family.js').then(m => { if (!el.isConnected) return; fam.hidden = false; fam.innerHTML = `<div class="card-head">👨‍👩‍👧 <b>${esc(t('myFamily'))}</b><a class="link end-link" href="#/family">${esc(t('seeAll'))}</a></div>${m.familyBoardHtml(true)}`; });
+    }
     box.querySelectorAll('[data-p]').forEach(b => b.onclick = () => family.togglePrayer(b.dataset.p));
     box.querySelector('#h-prof').onclick = async () => (await import('./v-family.js')).openProfileSwitcher();
   };

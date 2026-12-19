@@ -19,12 +19,16 @@ export async function render(el) {
       <h3>${icon('info')} ${esc(t('setupStatus'))}</h3>
       <div class="check-row ${live ? 'ok' : 'todo'}">${icon(live ? 'check' : 'info')}<span>${esc(live ? t('fbConnected') : t('fbNotConnected'))}</span></div>
       <div class="check-row ok">${icon('check')}<span>${esc(t('ownerEmailSet'))}: <b dir="ltr">${esc(OWNER_EMAIL)}</b></span></div>
+      ${live ? `<div class="check-row ${account.emailVerified ? 'ok' : 'todo'}" id="ow-ver">${icon(account.emailVerified ? 'check' : 'info')}<span>${esc(account.emailVerified ? t('ownerVerified') : t('ownerVerifyHint'))}</span>${account.emailVerified ? '' : `<button class="btn sm primary" id="ow-send">${esc(t('verifyOwnerEmail'))}</button><button class="btn sm ghost" id="ow-check">${esc(t('iVerified'))}</button>`}</div>` : ''}
       ${live ? `<div class="check-row"><span>${esc(t('yourOwnerId'))}</span><code dir="ltr" id="ow-uid">${esc(account.uid)}</code><button class="icon-btn sm" id="ow-copy">${icon('copy')}</button></div><p class="tiny muted">${esc(t('ownerRulesHint'))}</p>` : `<p class="tiny muted">${esc(t('localOwnerHint'))}</p>`}
     </section>
     <div class="stat-grid big" id="ow-stats"><div class="loader"></div></div>
     <div class="seg tabs" id="ow-tabs"><button data-t="users" class="on">${esc(t('users'))}</button><button data-t="ann">${esc(t('announcements'))}</button><button data-t="lessons">${esc(t('lessons'))}</button><button data-t="ai">${esc(t('aiAssistant'))}</button></div>
     <div id="ow-body"></div>`;
   const body = el.querySelector('#ow-body');
+  const sendB = el.querySelector('#ow-send'), checkB = el.querySelector('#ow-check');
+  if (sendB) sendB.onclick = async () => { try { await account.sendVerifyEmail(); toast(t('verifyEmailSent'), 5000); } catch (e) { toast(t(errKey(e)), 4000); } };
+  if (checkB) checkB.onclick = async () => { try { if (await account.refreshVerified()) { toast(t('ownerVerified')); render(el); } else toast(t('ownerVerifyHint'), 4000); } catch (e) { toast(t(errKey(e)), 4000); } };
   const cp = el.querySelector('#ow-copy'); if (cp) cp.onclick = async () => { await copyText(account.uid); toast(t('copied')); };
   let users = [], kids = [], loadErr = null;
 

@@ -7,6 +7,7 @@ import { header } from './v-settings.js';
 import { COURSES, HIFZ_PATH, READ_LESSONS } from './lessons-data.js';
 import { SURAHS } from './surahs.js';
 import { ADHAN_PRAYERS } from './prayer.js';
+import { levelOf, reachedOf } from './achievements.js';
 import { monitor, liveAvailable, createPairCode, unlinkKid, sharing, unlinkThisPhone } from './childlink.js';
 
 export function askPin() {
@@ -96,6 +97,9 @@ export async function render(el, ctx) {
     el.innerHTML = `${header(t('parentsPanel'), '#/more', `<button class="icon-btn" id="fp-pin" aria-label="PIN">${icon('settings')}</button>`)}
       <section class="card family-hero"><div><small class="muted">${esc(t('nowLearningLabel'))}</small><b>${esc(act.avatar)} ${esc(act.name || t('me'))}</b></div><button class="btn sm ghost" id="fp-switch">${esc(t('switchProfile'))}</button></section>
       <a class="card map-cta" href="#/map">${icon('pin')}<span><b>${esc(t('familyMap'))}</b><small class="muted">${esc(t('familyMapDesc'))}</small></span>${icon('chev', 'flip-rtl end')}</a>
+      <h3 class="section-title">🏆 ${esc(t('familyProgress'))}</h3>
+      ${familyBoardHtml()}
+      <h3 class="section-title">${icon('hands')} ${esc(t('children'))}</h3>
       <div class="kids-list">${family.kids.map(k => {
         const s = statsOf(k.progress);
         const goalPct = Math.min(100, Math.round(s.todayPages / (k.goal || 2) * 100));
@@ -192,6 +196,26 @@ function mosqueChips(k) {
   const items = ADHAN_PRAYERS.map(p => ({ p, st: monitor.statusOf(k, p) })).filter(x => x.st.s !== 'off');
   if (!items.length) return '';
   return `<span class="mq-chips">${items.map(x => `<i class="mqc ${x.st.s}" title="${esc(t('p_' + x.p))}">${x.st.s === 'in' ? '🕌' : x.st.s === 'missed' ? '✗' : '…'} ${esc(t('p_' + x.p))}</i>`).join('')}</span>`;
+}
+
+/** Family board: every member, their level and where they have reached */
+export function familyBoardHtml(compact = false) {
+  const L = settings.lang;
+  const me = { id: 'self', name: account.user ? account.user.name : t('me'), avatar: '🙂', progress: family.selfData.progress || {} };
+  const list = [me, ...family.kids].map(m => ({ m, p: m.progress || {} })).sort((a, b) => (b.p.stars || 0) - (a.p.stars || 0));
+  const sn = s => L === 'ar' ? SURAHS[s - 1][0] : SURAHS[s - 1][1];
+  return `<div class="board">${list.map(({ m, p }, i) => {
+    const r = reachedOf(p), lv = levelOf(p.stars || 0), st = statsOf(p);
+    const lv2 = liveAvailable() && m.id !== 'self' ? monitor.live[m.id] : null;
+    const online = lv2 && lv2.sharing !== false && Date.now() - lv2.at < 3 * 60000;
+    return `<a class="board-row" href="#/achievements?who=${esc(m.id)}">
+      <span class="rank">${i < 3 && (p.stars || 0) > 0 ? ['🥇', '🥈', '🥉'][i] : num(i + 1)}</span>
+      <span class="kid-av sm">${esc(m.avatar || '🙂')}${online ? '<i class="online-dot"></i>' : ''}</span>
+      <span class="sr-main"><b>${esc(m.name || t('me'))} <small class="lv-chip">${esc(t('levelShort'))} ${num(lv.level)}</small></b>
+        ${compact ? '' : `<small class="muted">${r.memorizing ? '🧠 ' + esc(t('nowMemorizing', { s: sn(r.memorizing) })) : '🧠 ' + esc(t('hifzPathDone'))}</small>
+        <small class="muted">${r.readLesson ? '📖 ' + esc(t('readingAt', { j: num(r.readLesson.juz), p: num(r.readLesson.part) })) : '👑 ' + esc(t('khatmaComplete'))} · <bdi>${num(r.khatmPct)}%</bdi></small>`}
+        <small class="muted">⭐ ${num(p.stars || 0)} · 🔥 ${num(st.streak)} · 🕌 <bdi>${num(st.prayToday)}/${num(5)}</bdi> · 🏅 ${num(r.badges)}</small></span></a>`;
+  }).join('')}</div>`;
 }
 
 export function relTime(ts) {

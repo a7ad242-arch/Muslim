@@ -1,19 +1,28 @@
 rules_version = '2';
-// Muslim app — Firestore security rules
-// Replace PASTE_OWNER_UID_HERE with your UID (Owner Panel › "Your owner ID"), then Publish.
+// Muslim app — Firestore security rules (v4.1 hardened)
+// Owner access works automatically once the owner email below is VERIFIED
+// (Owner Panel › "Verify my email"). Optionally also paste your UID instead of PASTE_OWNER_UID_HERE.
 service cloud.firestore {
   match /databases/{database}/documents {
 
     function signedIn() { return request.auth != null; }
-    function isOwner() { return signedIn() && request.auth.uid == "PASTE_OWNER_UID_HERE"; }
+    function isOwner() {
+      return signedIn() && (
+        request.auth.uid == "PASTE_OWNER_UID_HERE"
+        || (request.auth.token.get('email', '') == "a7ad244@gmail.com" && request.auth.token.get('email_verified', false) == true));
+    }
     function isSelf(uid) { return signedIn() && request.auth.uid == uid; }
-    // a child's phone that the parent linked with a pairing code
+    function nowMs() { return request.time.toMillis(); }
+    function shortStr(v, n) { return v is string && v.size() <= n; }
+
+    // a child's phone that the parent linked with a one-time pairing code
     function linkPath() { return /databases/$(database)/documents/links/$(request.auth.uid); }
     function isLinkedChild(parentUid, kidId) {
       return signedIn() && exists(linkPath())
         && get(linkPath()).data.parentUid == parentUid
         && get(linkPath()).data.kidId == kidId;
     }
+    function codePath(code) { return /databases/$(database)/documents/pairCodes/$(code); }
 
     // Parent accounts
     match /users/{uid} {
@@ -25,20 +34,40 @@ service cloud.firestore {
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'blocked']));
       allow delete: if isSelf(uid) || isOwner();
 
-      // Children belong to their parent; a linked child's phone can update its own profile
+      // Children belong to their parent.
+      // A linked child's phone may read its profile and update ONLY its progress.
       match /kids/{kidId} {
         allow read, write: if isSelf(uid) || isOwner();
-        allow read, update: if isLinkedChild(uid, kidId);
+        allow read: if isLinkedChild(uid, kidId);
+        allow update: if isLinkedChild(uid, kidId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['progress', 'updatedAt']);
       }
     }
     match /{path=**}/kids/{kidId} {
       allow read: if isOwner();
     }
 
-    // Pairing codes (random, expire after 15 minutes)
+    // Pairing codes: 6 random characters, expire after 15 minutes, can be used ONCE.
     match /pairCodes/{code} {
-      allow create: if signedIn() && request.resource.data.parentUid == request.auth.uid;
-      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['parentUid', 'parentName', 'kidId', 'kidName', 'expiresAt'])
+        && request.resource.data.parentUid == request.auth.uid
+        && shortStr(request.resource.data.parentName, 80)
+        && shortStr(request.resource.data.kidName, 80)
+        && request.resource.data.expiresAt is int
+        && request.resource.data.expiresAt > nowMs()
+        && request.resource.data.expiresAt <= nowMs() + 1200000
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid)/kids/$(request.resource.data.kidId));
+      // read one code by its exact value only (no listing), while it is unused and not expired
+      allow get: if signedIn() && resource.data.expiresAt > nowMs() && !('usedBy' in resource.data);
+      allow list: if false;
+      // the child phone claims the code in the same atomic batch that creates its link
+      allow update: if signedIn()
+        && !('usedBy' in resource.data)
+        && resource.data.expiresAt > nowMs()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['usedBy'])
+        && request.resource.data.usedBy == request.auth.uid
+        && getAfter(linkPath()).data.code == code;
       allow delete: if signedIn() && resource.data.parentUid == request.auth.uid;
     }
 
@@ -46,24 +75,46 @@ service cloud.firestore {
     match /links/{childUid} {
       allow read: if signedIn() && (request.auth.uid == childUid || resource.data.parentUid == request.auth.uid);
       allow create: if signedIn() && request.auth.uid == childUid
-        && exists(/databases/$(database)/documents/pairCodes/$(request.resource.data.code))
-        && get(/databases/$(database)/documents/pairCodes/$(request.resource.data.code)).data.parentUid == request.resource.data.parentUid
-        && get(/databases/$(database)/documents/pairCodes/$(request.resource.data.code)).data.kidId == request.resource.data.kidId
-        && get(/databases/$(database)/documents/pairCodes/$(request.resource.data.code)).data.expiresAt > request.time.toMillis();
+        && request.resource.data.keys().hasOnly(['parentUid', 'parentName', 'kidId', 'kidName', 'code', 'at'])
+        && request.resource.data.code is string
+        && exists(codePath(request.resource.data.code))
+        && get(codePath(request.resource.data.code)).data.parentUid == request.resource.data.parentUid
+        && get(codePath(request.resource.data.code)).data.kidId == request.resource.data.kidId
+        && get(codePath(request.resource.data.code)).data.expiresAt > nowMs()
+        && !('usedBy' in get(codePath(request.resource.data.code)).data)
+        && getAfter(codePath(request.resource.data.code)).data.usedBy == request.auth.uid;
       allow delete: if signedIn() && (request.auth.uid == childUid || resource.data.parentUid == request.auth.uid);
     }
 
     // Live location: written only by the linked child's phone, read only by that child's parent (not even the owner)
     match /live/{kidId} {
       allow read: if signedIn() && resource.data.parentUid == request.auth.uid;
-      allow create, update: if isLinkedChild(request.resource.data.parentUid, kidId);
+      allow create, update: if isLinkedChild(request.resource.data.parentUid, kidId)
+        && request.resource.data.kidId == kidId
+        && request.resource.data.keys().hasOnly(['parentUid', 'kidId', 'kidName', 'sharing', 'paused', 'at', 'lat', 'lng', 'acc'])
+        && request.resource.data.sharing is bool
+        && request.resource.data.paused is bool
+        && request.resource.data.at is number
+        && shortStr(request.resource.data.kidName, 80)
+        && (request.resource.data.sharing == false || (
+          request.resource.data.lat is number && request.resource.data.lat >= -90 && request.resource.data.lat <= 90
+          && request.resource.data.lng is number && request.resource.data.lng >= -180 && request.resource.data.lng <= 180
+          && request.resource.data.acc is number && request.resource.data.acc >= 0));
       allow delete: if signedIn() && resource.data.parentUid == request.auth.uid;
     }
 
     // Mosque check-ins
     match /checkins/{id} {
       allow read, delete: if signedIn() && resource.data.parentUid == request.auth.uid;
-      allow create: if isLinkedChild(request.resource.data.parentUid, request.resource.data.kidId);
+      allow create: if isLinkedChild(request.resource.data.parentUid, request.resource.data.kidId)
+        && request.resource.data.keys().hasOnly(['parentUid', 'kidId', 'kidName', 'prayer', 'date', 'mosque', 'lat', 'lng', 'at'])
+        && request.resource.data.prayer in ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha']
+        && shortStr(request.resource.data.kidName, 80)
+        && shortStr(request.resource.data.mosque, 200)
+        && shortStr(request.resource.data.date, 10)
+        && request.resource.data.lat is number && request.resource.data.lat >= -90 && request.resource.data.lat <= 90
+        && request.resource.data.lng is number && request.resource.data.lng >= -180 && request.resource.data.lng <= 180
+        && request.resource.data.at is number;
     }
 
     // Announcements and lessons: everyone can read, only the owner can write

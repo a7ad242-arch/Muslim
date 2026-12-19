@@ -92,6 +92,7 @@ export async function render(el, ctx) {
           <select id="s-lang">${LANGS.map(l => opt(l.code, l.name + (l.code !== 'en' ? ' — ' + l.en : ''), L === l.code)).join('')}</select></label>
         <div class="set-row"><span>${esc(t('theme'))}</span>
           <div class="seg sm">${['auto', 'light', 'dark'].map(v => `<button data-set-theme="${v}" class="${settings.theme === v ? 'on' : ''}">${esc(t('theme_' + v))}</button>`).join('')}</div></div>
+        <label class="set-row"><span>${esc(t('largeText'))}<small>${esc(t('largeTextDesc'))}</small></span><input type="checkbox" class="switch" data-bool="largeText" ${settings.largeText ? 'checked' : ''}></label>
         <label class="set-row"><span>${esc(t('time24'))}</span><input type="checkbox" class="switch" data-bool="time24" ${settings.time24 ? 'checked' : ''}></label>
         <label class="set-row"><span>${esc(t('keepAwake'))}<small>${esc(t('keepAwakeHint'))}</small></span><input type="checkbox" class="switch" data-bool="keepAwake" ${settings.keepAwake ? 'checked' : ''}></label>
       </section>

@@ -107,6 +107,9 @@ class Account extends EventTarget {
     this.user = this.publicUser(a); this.emit();
     return this.user;
   }
+  get emailVerified() { return !!(this.fb && this.fb.auth.currentUser && this.fb.auth.currentUser.emailVerified); }
+  async sendVerifyEmail() { if (this.fb && this.fb.auth.currentUser) await this.fb.A.sendEmailVerification(this.fb.auth.currentUser); }
+  async refreshVerified() { if (this.fb && this.fb.auth.currentUser) { await this.fb.auth.currentUser.reload(); await this.fb.auth.currentUser.getIdToken(true); } return this.emailVerified; }
   roleFor(email) { return lc(email) === lc(OWNER_EMAIL) ? 'owner' : 'parent'; }
 
   async signIn(email, password) {
@@ -116,7 +119,13 @@ class Account extends EventTarget {
       if (!this.fb) throw err('auth/network-request-failed');
       try { await this.fb.A.signInWithEmailAndPassword(this.fb.auth, email, password); }
       catch (e) { throw mapErr(e); }
-      await new Promise(r => { const f = () => { if (this.user) { this.removeEventListener('change', f); r(); } }; this.addEventListener('change', f); f(); setTimeout(r, 6000); });
+      await new Promise(r => {
+        let tm = 0;
+        const done = () => { clearTimeout(tm); this.removeEventListener('change', f); r(); };
+        const f = () => { if (this.user) done(); };
+        tm = setTimeout(done, 6000);
+        this.addEventListener('change', f); f();
+      });
     } else {
       const accounts = store.get('local.accounts', {});
       const a = Object.values(accounts).find(x => lc(x.email) === email);
@@ -220,7 +229,8 @@ class Account extends EventTarget {
     kid.updatedAt = Date.now();
     if (this.isChildDevice) {
       store.set('local.kids.child', [kid]);
-      if (this.fb) { const { id, ...rest } = kid; try { await this.fb.F.setDoc(this.fb.F.doc(this.fb.db, 'users', this.childLink.parentUid, 'kids', id), rest, { merge: true }); } catch (e) { console.warn(e); } }
+      // a child's phone may only change its own progress (enforced by firestore.rules)
+      if (this.fb) { try { await this.fb.F.updateDoc(this.fb.F.doc(this.fb.db, 'users', this.childLink.parentUid, 'kids', kid.id), { progress: kid.progress || {}, updatedAt: kid.updatedAt }); } catch (e) { console.warn(e); } }
       return kid;
     }
     const key = 'local.kids.' + this.uid;

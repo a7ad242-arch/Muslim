@@ -159,7 +159,8 @@ export async function render(el, ctx) {
       <label class="set-col"><span>${esc(t('fontSize'))}</span><input type="range" min="20" max="48" value="${settings.quranSize}" id="o-fs"></label>
       <label class="set-row"><span>${esc(t('showTranslation'))}</span><input type="checkbox" class="switch" id="o-tr" ${settings.showTranslation ? 'checked' : ''}></label>
       <label class="set-col"><span>${esc(t('translation'))}</span><select id="o-ed">${TRANSLATIONS.map(x => `<option value="${x.id}" ${x.id === settings.translation ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
-      <a class="btn ghost block" href="#/page/${ayahs[0].page || 1}">${icon('pages')} ${esc(t('mushafMode'))}</a>`);
+      <a class="btn ghost block" href="#/page/${ayahs[0].page || 1}">${icon('pages')} ${esc(t('mushafMode'))}</a>
+      <a class="btn primary block" href="#/learn/tasmee/${s}">🎙️ ${esc(t('tasmee'))}</a>`);
     sh.el.querySelector('#o-fs').oninput = e => { settings.quranSize = +e.target.value; box.style.setProperty('--qsize', settings.quranSize + 'px'); };
     const reloadTr = async () => {
       if (settings.showTranslation) { try { tr = await getTranslation(s, settings.translation); } catch (er) { tr = null; toast(t('translationOffline')); } }

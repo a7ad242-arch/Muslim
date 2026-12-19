@@ -9,6 +9,7 @@ import { getSurah } from './quran.js';
 import { player } from './audio.js';
 import { header } from './v-settings.js';
 import { chime } from './adhan.js';
+import { levelOf, BADGES } from './achievements.js';
 
 const tr = o => (o == null ? '' : typeof o === 'string' ? o : (o[settings.lang] || o.en || o.ar || ''));
 const sName = s => settings.lang === 'ar' ? SURAHS[s - 1][0] : SURAHS[s - 1][1];
@@ -44,6 +45,7 @@ export async function render(el, ctx) {
   if (sub === 'letters') return letters(el);
   if (sub === 'hifz') return arg ? hifzSurah(el, +arg) : hifzPath(el);
   if (sub === 'read') return readPath(el);
+  if (sub === 'tasmee') return (await import('./v-tasmee.js')).render(el, ctx);
   return hub(el);
 }
 
@@ -59,6 +61,7 @@ async function hub(el) {
     const all = [...COURSES, ...custom.map(c => ({ id: 'x-' + c.id, icon: 'sparkle', color: '#3a6ea5', title: c.title, desc: (c.cards && c.cards[0] || '').slice(0, 70), level: c.level || 'all', custom: true }))];
     el.innerHTML = `<header class="topbar big"><h1>${esc(t('learn'))}</h1><div class="topbar-actions"><a class="icon-btn" href="#/family" aria-label="${esc(t('parentsPanel'))}">${icon('hands')}</a></div></header>
       ${profileBar()}
+      <a class="card level-card mini" href="#/achievements">${(() => { const lv = levelOf(p.stars || 0); return `<div class="lv-badge"><small>${esc(t('level'))}</small><b>${num(lv.level)}</b></div><div class="grow"><b>${esc(t('achievements'))}</b><small class="muted block">🏅 ${num(Object.keys(p.badges || {}).length)} / ${num(BADGES.length)}</small><div class="progress"><i style="width:${lv.pct}%"></i></div></div>${icon('chev', 'flip-rtl end')}`; })()}</a>
       <h3 class="section-title">${icon('book')} ${esc(t('quranJourney'))}</h3>
       <div class="journey-grid">
         <a class="journey-card hifz" href="#/learn/hifz"><span class="jc-ic">🧠</span><b>${esc(t('memorizeQuran'))}</b><small>${esc(t('memorizeDesc'))}</small>
@@ -231,6 +234,7 @@ async function hifzSurah(el, s) {
         <a class="hz-step" href="#/read/${s}"><span>2</span><b>${esc(t('stepRead'))}</b><small>${esc(t('stepReadDesc'))}</small></a>
         <button class="hz-step" id="hz-repeat"><span>3</span><b>${esc(t('stepRepeat'))}</b><small>${esc(t('stepRepeatDesc'))}</small></button>
         <button class="hz-step" id="hz-test"><span>4</span><b>${esc(t('stepTest'))}</b><small>${esc(t('stepTestDesc'))}</small></button>
+        <a class="hz-step wide tasmee-step" href="#/learn/tasmee/${s}"><span>5</span><b>🎙️ ${esc(t('tasmee'))}</b><small>${esc(t('tasmeeDesc'))}</small>${p.tasmee && p.tasmee[s] ? `<em>${esc(t('bestScore'))}: ${num(p.tasmee[s].best)}%</em>` : ''}</a>
       </div>
       <button class="btn ${st === 'done' ? 'ghost' : 'primary'} block" id="hz-done">${icon('check')} ${esc(st === 'done' ? t('memorizedUndo') : t('markMemorized'))}</button>
     </section>`;
@@ -242,7 +246,8 @@ async function hifzSurah(el, s) {
     let ayahs;
     try { ayahs = await getSurah(s); } catch (e) { toast(t('surahOffline')); return; }
     const pool = [];
-    for (const other of HIFZ_PATH.filter(x => x !== s).slice(0, 12)) { try { const a = await getSurah(other); pool.push(...a.slice(0, 3).map(x => x.text)); } catch (e) { } }
+    const others = await Promise.all(HIFZ_PATH.filter(x => x !== s).slice(0, 12).map(o => getSurah(o).catch(() => [])));
+    others.forEach(a => pool.push(...a.slice(0, 3).map(x => x.text)));
     const qs = [];
     for (let i = 0; i < ayahs.length - 1; i++) {
       const wrong = shuffle([...ayahs.filter((_, k) => k !== i + 1 && k !== i).map(x => x.text), ...pool]).slice(0, 2);

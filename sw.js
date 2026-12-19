@@ -1,11 +1,12 @@
 // Muslim — Service Worker: full offline support
-const VERSION = 'df15959dd7';
+const VERSION = '2460d82f4d';
 const SHELL = 'muslim-shell-' + VERSION;
 const DATA = 'muslim-data-v1';
 const FONTS = 'muslim-fonts-v1';
 const AUDIO = 'muslim-audio-v1';
 const PRECACHE = [
   "./",
+  "./achievements.js",
   "./adhan.js",
   "./adhkar.js",
   "./app.css",
@@ -46,6 +47,7 @@ const PRECACHE = [
   "./times.js",
   "./util.js",
   "./v-account.js",
+  "./v-achieve.js",
   "./v-athkar.js",
   "./v-family.js",
   "./v-home.js",
@@ -58,6 +60,7 @@ const PRECACHE = [
   "./v-quran.js",
   "./v-reader.js",
   "./v-settings.js",
+  "./v-tasmee.js",
   "./v-tools.js"
 ];
 const FONT_CSS = 'https://fonts.googleapis.com/css2?family=Amiri+Quran&family=Amiri:wght@400;700&family=Scheherazade+New:wght@400;700&family=Noto+Naskh+Arabic:wght@400;600&family=Tajawal:wght@400;500;700;800&family=Inter:wght@400;500;600;700&display=swap';
@@ -97,15 +100,16 @@ self.addEventListener('message', e => { if (e.data === 'skipWaiting') self.skipW
 function rangeResponse(req, res) {
   const range = req.headers.get('range');
   if (!range || res.type === 'opaque' || res.status !== 200) return res;
-  return res.arrayBuffer().then(buf => {
-    const size = buf.byteLength;
+  // Blob slices are read lazily from disk, so a long recitation is not loaded fully into memory
+  return res.blob().then(buf => {
+    const size = buf.size;
     const m = /bytes=(\d*)-(\d*)/.exec(range) || [];
     let start = m[1] ? parseInt(m[1], 10) : 0;
     let end = m[2] ? parseInt(m[2], 10) : size - 1;
     if (!m[1] && m[2]) { start = Math.max(0, size - parseInt(m[2], 10)); end = size - 1; }
     end = Math.min(end, size - 1);
     if (start > end || start >= size) return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${size}` } });
-    return new Response(buf.slice(start, end + 1), {
+    return new Response(buf.slice(start, end + 1, res.headers.get('Content-Type') || 'audio/mpeg'), {
       status: 206, statusText: 'Partial Content',
       headers: { 'Content-Type': res.headers.get('Content-Type') || 'audio/mpeg', 'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': String(end - start + 1), 'Accept-Ranges': 'bytes' }
     });

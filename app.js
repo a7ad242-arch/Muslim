@@ -39,9 +39,10 @@ const routes = {
   family: () => import('./v-family.js'),
   owner: () => import('./v-owner.js'),
   mosques: () => import('./v-map.js'),
+  achievements: () => import('./v-achieve.js'),
   map: () => import('./v-map.js')
 };
-const TAB_OF = { home: 'home', quran: 'quran', read: 'quran', page: 'quran', search: 'quran', bookmarks: 'quran', listen: 'quran', qibla: 'qibla', learn: 'learn', family: 'learn', map: 'learn' };
+const TAB_OF = { home: 'home', quran: 'quran', read: 'quran', page: 'quran', search: 'quran', bookmarks: 'quran', listen: 'quran', qibla: 'qibla', learn: 'learn', family: 'learn', map: 'learn', achievements: 'learn' };
 
 let cleanup = null;
 let renderSeq = 0;
@@ -70,8 +71,14 @@ async function render() {
   if (seq !== renderSeq) return;
   view.innerHTML = '';
   view.className = 'view-' + r.name;
-  try { cleanup = await mod.render(view, { ...r, route: r.name }); }
-  catch (e) { console.error(e); view.innerHTML = `<div class="empty">${esc(t('loadError'))}<br><small>${esc(e.message)}</small></div>`; }
+  const host = document.createElement('div');
+  host.className = 'view-host';
+  view.appendChild(host);
+  let c = null;
+  try { c = await mod.render(host, { ...r, route: r.name }); }
+  catch (e) { console.error(e); if (seq === renderSeq) host.innerHTML = `<div class="empty">${esc(t('loadError'))}<br><small>${esc(e.message)}</small></div>`; }
+  if (seq !== renderSeq) { if (typeof c === 'function') { try { c(); } catch (e) { } } return; }
+  cleanup = c;
   const tab = TAB_OF[r.name] || 'more';
   $$('#tabbar a').forEach(a => a.classList.toggle('active', a.dataset.tab === tab));
   if (!r.query.a && !r.query.keep) window.scrollTo(0, 0);
@@ -82,6 +89,7 @@ async function render() {
 function applyTheme() {
   const th = settings.theme === 'auto' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : settings.theme;
   document.documentElement.dataset.theme = th;
+  document.documentElement.classList.toggle('large-text', !!settings.largeText);
   document.documentElement.dataset.qfont = settings.quranFont || 'amiri';
   const meta = document.querySelector('meta[name="theme-color"]:not([media])');
   if (meta) meta.content = th === 'dark' ? '#07140f' : '#0f5a43';
@@ -95,7 +103,7 @@ function applyLang() {
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
 
 onSettingsChange((k) => {
-  if (k === 'theme' || k === 'quranFont' || k === '*') applyTheme();
+  if (k === 'theme' || k === 'quranFont' || k === 'largeText' || k === '*') applyTheme();
   if (k === 'lang' || k === '*') { applyLang(); updateMiniPlayer(); if (!gated && !document.body.classList.contains('ob-open') && parseHash().name !== 'settings') render(); }
   if (['location', 'method', 'asr', 'highLat', 'adjust', 'iqama', 'hijriAdj', 'fajrAngle', 'ishaAngle', 'ramadanIsha120', '*'].includes(k)) clearTimesCache();
   if (k === 'keepAwake') applyWakeLock();
@@ -238,6 +246,17 @@ function boot() {
   setTimeout(() => backgroundDownloads(), 2500);
   account.addEventListener('change', () => {
     if (account.user && account.user.blocked) { account.signOut(); toast(t('err_blocked'), 6000); }
+  });
+  // celebrate new achievements
+  let badgeQ = [], badgeT = 0;
+  family.addEventListener('badges', e => {
+    badgeQ.push(...e.detail.ids); clearTimeout(badgeT);
+    badgeT = setTimeout(async () => {
+      const ids = [...new Set(badgeQ)]; badgeQ = [];
+      const { BADGES } = await import('./achievements.js');
+      const b = BADGES.find(x => x.id === ids[0]); if (!b) return;
+      sheet(`<div class="center badge-pop"><div class="cel-emoji">${b.icon}</div><small class="muted">${esc(t('newAchievement'))}</small><h2>${esc(t('bd_' + b.id))}</h2><p class="muted">${esc(t('bdd_' + b.id))}</p>${ids.length > 1 ? `<p class="bp-more">${ids.slice(1).map(id => { const x = BADGES.find(y => y.id === id); return x ? `<span title="${esc(t('bd_' + id))}">${x.icon}</span>` : ''; }).join('')}</p>` : ''}<a class="btn primary block" href="#/achievements" data-close>${esc(t('achievements'))}</a></div>`);
+    }, 900);
   });
   // child phone: visible location-sharing bar; parent: background monitor of children
   import('./childlink.js').then(({ sharing, monitor }) => {
