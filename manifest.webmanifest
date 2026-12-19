@@ -1,0 +1,28 @@
+{
+  "id": "./",
+  "name": "Muslim — مسلم",
+  "short_name": "Muslim",
+  "description": "Quran, prayer times with Adhan & Iqama, Qibla compass, Athkar, Tasbih — works offline.",
+  "start_url": "./#/home",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait",
+  "background_color": "#06110d",
+  "theme_color": "#0b4a37",
+  "lang": "ar",
+  "dir": "auto",
+  "categories": ["lifestyle", "education", "books"],
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "القرآن — Quran", "short_name": "Quran", "url": "./#/quran", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] },
+    { "name": "القبلة — Qibla", "short_name": "Qibla", "url": "./#/qibla", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] },
+    { "name": "الأذكار — Athkar", "short_name": "Athkar", "url": "./#/athkar", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] },
+    { "name": "المسبحة — Tasbih", "short_name": "Tasbih", "url": "./#/tasbih", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] }
+  ]
+}

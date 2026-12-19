@@ -1,0 +1,79 @@
+rules_version = '2';
+// Muslim app — Firestore security rules
+// Replace PASTE_OWNER_UID_HERE with your UID (Owner Panel › "Your owner ID"), then Publish.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isOwner() { return signedIn() && request.auth.uid == "PASTE_OWNER_UID_HERE"; }
+    function isSelf(uid) { return signedIn() && request.auth.uid == uid; }
+    // a child's phone that the parent linked with a pairing code
+    function linkPath() { return /databases/$(database)/documents/links/$(request.auth.uid); }
+    function isLinkedChild(parentUid, kidId) {
+      return signedIn() && exists(linkPath())
+        && get(linkPath()).data.parentUid == parentUid
+        && get(linkPath()).data.kidId == kidId;
+    }
+
+    // Parent accounts
+    match /users/{uid} {
+      allow read: if isSelf(uid) || isOwner();
+      allow create: if isSelf(uid)
+        && request.resource.data.role == 'parent'
+        && request.resource.data.blocked == false;
+      allow update: if isOwner() || (isSelf(uid)
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'blocked']));
+      allow delete: if isSelf(uid) || isOwner();
+
+      // Children belong to their parent; a linked child's phone can update its own profile
+      match /kids/{kidId} {
+        allow read, write: if isSelf(uid) || isOwner();
+        allow read, update: if isLinkedChild(uid, kidId);
+      }
+    }
+    match /{path=**}/kids/{kidId} {
+      allow read: if isOwner();
+    }
+
+    // Pairing codes (random, expire after 15 minutes)
+    match /pairCodes/{code} {
+      allow create: if signedIn() && request.resource.data.parentUid == request.auth.uid;
+      allow read: if signedIn();
+      allow delete: if signedIn() && resource.data.parentUid == request.auth.uid;
+    }
+
+    // Child phone ↔ parent links
+    match /links/{childUid} {
+      allow read: if signedIn() && (request.auth.uid == childUid || resource.data.parentUid == request.auth.uid);
+      allow create: if signedIn() && request.auth.uid == childUid
+        && exists(/databases/$(database)/documents/pairCodes/$(request.resource.data.code))
+        && get(/databases/$(database)/documents/pairCodes/$(request.resource.data.code)).data.parentUid == request.resource.data.parentUid
+        && get(/databases/$(database)/documents/pairCodes/$(request.resource.data.code)).data.kidId == request.resource.data.kidId
+        && get(/databases/$(database)/documents/pairCodes/$(request.resource.data.code)).data.expiresAt > request.time.toMillis();
+      allow delete: if signedIn() && (request.auth.uid == childUid || resource.data.parentUid == request.auth.uid);
+    }
+
+    // Live location: written only by the linked child's phone, read only by that child's parent (not even the owner)
+    match /live/{kidId} {
+      allow read: if signedIn() && resource.data.parentUid == request.auth.uid;
+      allow create, update: if isLinkedChild(request.resource.data.parentUid, kidId);
+      allow delete: if signedIn() && resource.data.parentUid == request.auth.uid;
+    }
+
+    // Mosque check-ins
+    match /checkins/{id} {
+      allow read, delete: if signedIn() && resource.data.parentUid == request.auth.uid;
+      allow create: if isLinkedChild(request.resource.data.parentUid, request.resource.data.kidId);
+    }
+
+    // Announcements and lessons: everyone can read, only the owner can write
+    match /announcements/{id} {
+      allow read: if true;
+      allow write: if isOwner();
+    }
+    match /lessons/{id} {
+      allow read: if true;
+      allow write: if isOwner();
+    }
+  }
+}

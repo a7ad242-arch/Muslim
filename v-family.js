@@ -1,0 +1,203 @@
+// Parents panel: children profiles, progress reports, prayer log, PIN lock + profile switcher
+import { settings, esc, icon, num, toast, sheet, confirmSheet } from './util.js';
+import { t } from './i18n.js';
+import { account } from './auth.js';
+import { family, AVATARS, todayStr, setPin, hasPin, checkPin } from './family.js';
+import { header } from './v-settings.js';
+import { COURSES, HIFZ_PATH, READ_LESSONS } from './lessons-data.js';
+import { SURAHS } from './surahs.js';
+import { ADHAN_PRAYERS } from './prayer.js';
+import { monitor, liveAvailable, createPairCode, unlinkKid, sharing, unlinkThisPhone } from './childlink.js';
+
+export function askPin() {
+  return new Promise(res => {
+    if (!hasPin()) return res(true);
+    const s = sheet(`<div class="center"><div class="alert-icon">${icon('settings')}</div><h3>${esc(t('enterPin'))}</h3>
+      <input type="password" inputmode="numeric" maxlength="6" id="pin-in" class="big-input pin-input" autocomplete="off">
+      <p class="auth-err" hidden>${esc(t('wrongPin'))}</p><button class="btn primary block" id="pin-ok">${esc(t('ok'))}</button></div>`, { onClose: () => res(false) });
+    const inp = s.el.querySelector('#pin-in'); setTimeout(() => inp.focus(), 300);
+    const go = async () => { if (await checkPin(inp.value)) { res(true); s.close(); } else { s.el.querySelector('.auth-err').hidden = false; inp.value = ''; } };
+    s.el.querySelector('#pin-ok').onclick = go;
+    inp.onkeydown = e => { if (e.key === 'Enter') go(); };
+  });
+}
+
+export function openProfileSwitcher() {
+  if (account.isChildDevice) { toast(t('childPhoneOf', { n: account.childLink.kidName })); return; }
+  const act = family.active();
+  const me = { id: 'self', name: account.user ? account.user.name : t('me'), avatar: '🙂' };
+  const s = sheet(`<h3 class="sheet-title">${esc(t('whoIsLearning'))}</h3>
+    <div class="profiles">${[me, ...family.kids].map(p => `<button class="profile ${act.id === p.id ? 'on' : ''}" data-id="${esc(p.id)}"><span class="pf-av">${esc(p.avatar || '🙂')}</span><b>${esc(p.name)}</b>${p.id === 'self' ? `<small class="muted">${esc(t('parent'))}</small>` : ''}</button>`).join('')}
+    <a class="profile add" href="#/family?add=1"><span class="pf-av">${icon('plus')}</span><b>${esc(t('addChild'))}</b></a></div>`);
+  s.el.querySelectorAll('[data-id]').forEach(b => b.onclick = async () => {
+    const id = b.dataset.id;
+    if (act.isKid && id !== act.id && !(await askPin())) return;
+    family.switchTo(id); s.close(); toast(t('nowLearning', { n: b.querySelector('b').textContent }));
+  });
+  s.el.querySelector('.profile.add').onclick = () => s.close();
+}
+
+function kidForm(k = {}) {
+  return `<label class="set-col"><span>${esc(t('childName'))}</span><input id="kf-name" maxlength="30" value="${esc(k.name || '')}"></label>
+    <div class="set-col"><span>${esc(t('avatar'))}</span><div class="avatar-pick">${AVATARS.map(a => `<button type="button" class="${(k.avatar || AVATARS[0]) === a ? 'on' : ''}" data-av="${a}">${a}</button>`).join('')}</div></div>
+    <div class="grid2"><label class="set-col"><span>${esc(t('age'))}</span><input id="kf-age" type="number" min="2" max="99" value="${esc(k.age || '')}"></label>
+    <label class="set-col"><span>${esc(t('dailyGoal'))}</span><select id="kf-goal">${[1, 2, 3, 5, 10, 20].map(g => `<option value="${g}" ${(k.goal || 2) == g ? 'selected' : ''}>${num(g)} ${esc(t('pagesWord'))}</option>`).join('')}</select></label></div>`;
+}
+function readKidForm(root) {
+  return { name: root.querySelector('#kf-name').value.trim(), avatar: (root.querySelector('.avatar-pick .on') || {}).dataset?.av || AVATARS[0], age: root.querySelector('#kf-age').value, goal: +root.querySelector('#kf-goal').value };
+}
+function bindAvatar(root) { root.querySelectorAll('[data-av]').forEach(b => b.onclick = () => root.querySelectorAll('[data-av]').forEach(x => x.classList.toggle('on', x === b))); }
+
+export function statsOf(p = {}) {
+  const td = todayStr();
+  const lessonsDone = Object.keys(p.lessons || {}).length;
+  const hifzDone = Object.values(p.hifz || {}).filter(x => x.status === 'done').length;
+  const readDone = Object.keys(p.read || {}).length;
+  const prayToday = Object.keys((p.prayers || {})[td] || {}).filter(k => k !== 'sunrise').length;
+  const streak = p.streak && (p.streak.last === td || p.streak.last === todayStr(new Date(Date.now() - 864e5))) ? p.streak.count : 0;
+  return { stars: p.stars || 0, lessonsDone, hifzDone, readDone, pages: p.pages || 0, prayToday, streak, todayPages: (p.pagesByDay || {})[td] || 0, last: p.lastActive || 0 };
+}
+
+function childPhoneView(el) {
+  const l = account.childLink;
+  const draw = () => {
+    if (!el.isConnected) return;
+    const on = sharing.active;
+    el.innerHTML = `${header(t('parentsPanel'), '#/more')}
+      <section class="card center pad-lg"><div class="big-ic">📱</div><h2>${esc(t('childPhoneOf', { n: l.kidName }))}</h2>
+        <p class="muted">${esc(t('linkedToParent', { n: l.parentName || t('parent') }))}</p>
+        <div class="share-state ${on ? 'on' : ''}">${icon('pin')} ${esc(on ? t('sharingOnChild', { n: l.parentName || t('parent') }) : t('sharingOffChild'))}</div>
+        <button class="btn ${on ? 'ghost' : 'primary'} block" id="cp-toggle">${esc(on ? t('pauseSharing') : t('resumeSharing'))}</button>
+        <button class="btn danger block sm" id="cp-unlink">${esc(t('unlinkPhone'))}</button>
+        <p class="tiny muted">${esc(t('childSharingNote'))}</p></section>`;
+    el.querySelector('#cp-toggle').onclick = async () => { if (sharing.active) { settings.shareLocation = false; await sharing.stop(true); } else { settings.shareLocation = true; sharing.start(); } draw(); };
+    el.querySelector('#cp-unlink').onclick = async () => { if (await confirmSheet(t('unlinkPhone'), t('unlinkConfirm'), t('unlinkPhone'), t('cancel'))) { await unlinkThisPhone(); location.hash = '#/home'; } };
+  };
+  draw();
+  sharing.addEventListener('change', draw);
+  return () => sharing.removeEventListener('change', draw);
+}
+
+export async function render(el, ctx) {
+  await account.readyPromise;
+  if (account.isChildDevice) return childPhoneView(el);
+  if (!account.user) {
+    const { authForm, bindAuth } = await import('./v-account.js');
+    el.innerHTML = `${header(t('parentsPanel'), '#/more')}<section class="card center"><div class="big-ic">${icon('hands')}</div><h2>${esc(t('parentsPanel'))}</h2><p class="muted">${esc(t('parentsNeedAccount'))}</p></section><section class="card">${authForm('signup')}</section>`;
+    bindAuth(el, () => render(el, ctx));
+    return;
+  }
+  if (family.isKidMode() || hasPin()) { if (!(await askPin())) { location.hash = '#/home'; return; } }
+  if (!el.isConnected) return;
+  const L = settings.lang;
+
+  const draw = () => {
+    const act = family.active();
+    el.innerHTML = `${header(t('parentsPanel'), '#/more', `<button class="icon-btn" id="fp-pin" aria-label="PIN">${icon('settings')}</button>`)}
+      <section class="card family-hero"><div><small class="muted">${esc(t('nowLearningLabel'))}</small><b>${esc(act.avatar)} ${esc(act.name || t('me'))}</b></div><button class="btn sm ghost" id="fp-switch">${esc(t('switchProfile'))}</button></section>
+      <a class="card map-cta" href="#/map">${icon('pin')}<span><b>${esc(t('familyMap'))}</b><small class="muted">${esc(t('familyMapDesc'))}</small></span>${icon('chev', 'flip-rtl end')}</a>
+      <div class="kids-list">${family.kids.map(k => {
+        const s = statsOf(k.progress);
+        const goalPct = Math.min(100, Math.round(s.todayPages / (k.goal || 2) * 100));
+        return `<button class="kid-card" data-kid="${esc(k.id)}">
+          <span class="kid-av">${esc(k.avatar)}</span>
+          <span class="kid-main"><b>${esc(k.name)}</b><small class="muted">${k.age ? esc(t('ageN', { n: num(k.age) })) + ' · ' : ''}${s.last ? esc(t('lastActive')) + ' ' + esc(relTime(s.last)) : esc(t('notStarted'))}</small>
+            <span class="kid-stats"><i>⭐ ${num(s.stars)}</i><i>🔥 ${num(s.streak)}</i><i>🕌 ${num(s.prayToday)}/${num(5)}</i><i>📖 ${num(s.pages)}</i></span>
+            <span class="goal-bar"><i style="width:${goalPct}%"></i></span><small class="muted">${esc(t('todayGoal', { a: num(s.todayPages), b: num(k.goal || 2) }))}</small>
+            ${liveAvailable() ? mosqueChips(k) : ''}</span>
+        </button>`;
+      }).join('') || `<div class="empty">${icon('hands')}<p>${esc(t('noKids'))}</p></div>`}</div>
+      <button class="btn primary block pad-x-btn" id="fp-add">${icon('plus')} ${esc(t('addChild'))}</button>
+      <p class="tiny muted pad-x center">${esc(account.mode === 'firebase' ? t('familySynced') : t('familyLocal'))}</p>`;
+    el.querySelector('#fp-add').onclick = addKid;
+    el.querySelector('#fp-switch').onclick = openProfileSwitcher;
+    el.querySelector('#fp-pin').onclick = pinSheet;
+    el.querySelectorAll('[data-kid]').forEach(b => b.onclick = () => kidDetail(b.dataset.kid));
+  };
+
+  const addKid = () => {
+    const s = sheet(`<h3 class="sheet-title">${esc(t('addChild'))}</h3>${kidForm()}<button class="btn primary block" id="kf-save">${esc(t('save'))}</button>`);
+    bindAvatar(s.el);
+    s.el.querySelector('#kf-save').onclick = async () => {
+      const d = readKidForm(s.el); if (!d.name) { toast(t('nameRequired')); return; }
+      await family.addKid(d); s.close(); toast(t('childAdded', { n: d.name }));
+    };
+  };
+  const pinSheet = () => {
+    const s = sheet(`<h3 class="sheet-title">${esc(t('parentPin'))}</h3><p class="muted">${esc(t('pinHint'))}</p>
+      <input type="password" inputmode="numeric" maxlength="6" id="np" class="big-input pin-input" placeholder="••••">
+      <button class="btn primary block" id="np-save">${esc(t('save'))}</button>${hasPin() ? `<button class="btn ghost block" id="np-del">${esc(t('removePin'))}</button>` : ''}`);
+    s.el.querySelector('#np-save').onclick = async () => { const v = s.el.querySelector('#np').value; if (!/^\d{4,6}$/.test(v)) { toast(t('pinInvalid')); return; } await setPin(v); s.close(); toast(t('pinSaved')); };
+    const d = s.el.querySelector('#np-del'); if (d) d.onclick = async () => { await setPin(null); s.close(); toast(t('pinRemoved')); };
+  };
+  const kidDetail = id => {
+    const k = family.kids.find(x => x.id === id); if (!k) return;
+    const p = k.progress || {}; const s = statsOf(p);
+    const days = Array.from({ length: 7 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - (6 - i)); return d; });
+    const sh = sheet(`<div class="kid-detail-head"><span class="kid-av lg">${esc(k.avatar)}</span><div><h3>${esc(k.name)}</h3><small class="muted">${esc(t('stars'))}: ⭐ ${num(s.stars)} · ${esc(t('streak'))}: 🔥 ${num(s.streak)}</small></div></div>
+      <div class="stat-grid"><div><b>${num(s.lessonsDone)}</b><small>${esc(t('lessonsDone'))}</small></div><div><b>${num(s.hifzDone)}</b><small>${esc(t('surahsMemorized'))}</small></div><div><b>${num(s.pages)}</b><small>${esc(t('pagesRead'))}</small></div><div><b>${num(Math.round(s.readDone / READ_LESSONS.length * 100))}%</b><small>${esc(t('khatmProgress'))}</small></div></div>
+      <h4>${esc(t('prayerLog'))}</h4>
+      <div class="pray-grid"><span></span>${ADHAN_PRAYERS.map(pr => `<span class="pg-h">${esc(t('p_' + pr)).slice(0, 4)}</span>`).join('')}
+        ${days.map(d => { const ds = todayStr(d); const day = (p.prayers || {})[ds] || {}; return `<span class="pg-d">${esc(d.toLocaleDateString(L === 'ar' ? 'ar-EG' : 'en-GB', { weekday: 'short' }))}</span>${ADHAN_PRAYERS.map(pr => `<span class="pg-c ${day[pr] ? 'on' : ''}">${day[pr] ? '✓' : ''}</span>`).join('')}`; }).join('')}</div>
+      <h4>${esc(t('lessons'))}</h4>
+      <div class="chips wrap">${COURSES.map(c => { const r = (p.lessons || {})[c.id]; return `<span class="chip ${r ? 'on' : ''}">${esc(c.title[L] || c.title.en)}${r ? ' ' + '⭐'.repeat(r.stars || 1) : ''}</span>`; }).join('')}</div>
+      <h4>${esc(t('memorized'))}</h4>
+      <div class="chips wrap">${HIFZ_PATH.filter(sn => (p.hifz || {})[sn]).map(sn => `<span class="chip ${p.hifz[sn].status === 'done' ? 'on' : ''}">${esc(L === 'ar' ? SURAHS[sn - 1][0] : SURAHS[sn - 1][1])}</span>`).join('') || `<small class="muted">${esc(t('nothingYet'))}</small>`}</div>
+      <h4>${icon('pin')} ${esc(t('phoneLocation'))}</h4>
+      ${liveAvailable() ? (() => {
+        const lv = monitor.live[k.id];
+        const online = lv && lv.sharing !== false && Date.now() - lv.at < 3 * 60000;
+        return `<div class="loc-status"><i class="dot-status ${online ? 'on' : ''}"></i> ${esc(!lv ? t('notLinkedYet') : lv.sharing === false ? (lv.paused ? t('sharingPaused') : t('sharingOff')) : online ? t('onlineNow') : t('lastSeen') + ' ' + relTime(lv.at))}</div>
+        <div class="row gap"><button class="btn sm primary grow" id="kd-link">${icon('plus')} ${esc(lv ? t('relinkPhone') : t('linkPhone'))}</button>${lv ? `<a class="btn sm ghost grow" href="#/map?kid=${esc(k.id)}">${icon('pin')} ${esc(t('showOnMap'))}</a><button class="btn sm danger" id="kd-unlink">${icon('trash')}</button>` : ''}</div>
+        <h4>${icon('mosque')} ${esc(t('mosqueAlerts'))}</h4><p class="tiny muted">${esc(t('mosqueAlertsHint'))}</p>
+        <div class="notif-grid">${ADHAN_PRAYERS.map(pr => `<label class="chip-toggle"><input type="checkbox" data-mon="${pr}" ${(k.monitor || {})[pr] ? 'checked' : ''}><span>${esc(t('p_' + pr))}</span></label>`).join('')}</div>
+        <div class="checkin-list">${ADHAN_PRAYERS.map(pr => { const st = monitor.statusOf(k, pr); return st.s === 'off' ? '' : `<div class="ci ${st.s}"><b>${esc(t('p_' + pr))}</b><span>${esc(st.s === 'in' ? '🕌 ' + (st.c.mosque || t('aMosque')) + ' · ' + new Date(st.c.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : st.s === 'missed' ? t('noCheckin') : t('waiting'))}</span></div>`; }).join('')}</div>`;
+      })() : `<p class="tiny muted">${esc(t('needsLiveForLocation'))}</p>`}
+      <div class="row gap mt"><button class="btn primary grow" id="kd-go">${esc(t('learnAs', { n: k.name }))}</button></div>
+      <div class="row gap"><button class="btn ghost grow sm" id="kd-edit">${icon('text')} ${esc(t('edit'))}</button><button class="btn ghost grow sm" id="kd-reset">${icon('refresh')} ${esc(t('resetProgress'))}</button><button class="btn danger grow sm" id="kd-del">${icon('trash')}</button></div>`, { className: 'tall' });
+    sh.el.querySelector('#kd-go').onclick = () => { family.switchTo(k.id); sh.close(); location.hash = '#/learn'; };
+    sh.el.querySelectorAll('[data-mon]').forEach(c => c.onchange = async () => { const mon = { ...(k.monitor || {}), [c.dataset.mon]: c.checked }; await family.updateKid(k.id, { monitor: mon }); toast(t('saved')); });
+    const lk = sh.el.querySelector('#kd-link');
+    if (lk) lk.onclick = async () => {
+      try {
+        const code = await createPairCode(k);
+        sh.close();
+        sheet(`<div class="center"><h3>${esc(t('linkPhoneTitle', { n: k.name }))}</h3><p class="muted">${esc(t('linkPhoneSteps'))}</p>
+          <div class="pair-code" dir="ltr">${esc(code.slice(0, 3))} ${esc(code.slice(3))}</div><p class="tiny muted">${esc(t('codeExpires'))}</p>
+          <p class="tiny">${esc(t('linkPhoneConsent'))}</p><button class="btn primary block" data-close>${esc(t('ok'))}</button></div>`);
+      } catch (e) { toast(t(e.code === 'needLive' ? 'needsLiveForLocation' : 'err_unknown')); }
+    };
+    const ul = sh.el.querySelector('#kd-unlink');
+    if (ul) ul.onclick = async () => { if (await confirmSheet(t('unlinkPhone'), t('unlinkParentConfirm', { n: k.name }), t('unlinkPhone'), t('cancel'))) { await unlinkKid(k.id); sh.close(); toast(t('saved')); } };
+    sh.el.querySelector('#kd-edit').onclick = () => {
+      sh.close();
+      const s2 = sheet(`<h3 class="sheet-title">${esc(t('edit'))}</h3>${kidForm(k)}<button class="btn primary block" id="kf-save">${esc(t('save'))}</button>`);
+      bindAvatar(s2.el);
+      s2.el.querySelector('#kf-save').onclick = async () => { const d = readKidForm(s2.el); if (!d.name) return; await family.updateKid(k.id, d); s2.close(); };
+    };
+    sh.el.querySelector('#kd-reset').onclick = async () => { if (await confirmSheet(t('resetProgress'), t('resetProgressConfirm', { n: k.name }), t('reset'), t('cancel'))) { await family.updateKid(k.id, { progress: {} }); sh.close(); } };
+    sh.el.querySelector('#kd-del').onclick = async () => { if (await confirmSheet(t('deleteChild'), t('deleteChildConfirm', { n: k.name }), t('delete'), t('cancel'))) { await family.removeKid(k.id); sh.close(); } };
+  };
+
+  draw();
+  if (ctx.query.add) addKid();
+  const onCh = () => { if (el.isConnected) draw(); };
+  family.addEventListener('change', onCh);
+  monitor.addEventListener('change', onCh);
+  monitor.start();
+  return () => { family.removeEventListener('change', onCh); monitor.removeEventListener('change', onCh); };
+}
+
+function mosqueChips(k) {
+  const items = ADHAN_PRAYERS.map(p => ({ p, st: monitor.statusOf(k, p) })).filter(x => x.st.s !== 'off');
+  if (!items.length) return '';
+  return `<span class="mq-chips">${items.map(x => `<i class="mqc ${x.st.s}" title="${esc(t('p_' + x.p))}">${x.st.s === 'in' ? '🕌' : x.st.s === 'missed' ? '✗' : '…'} ${esc(t('p_' + x.p))}</i>`).join('')}</span>`;
+}
+
+export function relTime(ts) {
+  const m = Math.round((Date.now() - ts) / 60000);
+  if (m < 1) return t('justNow');
+  if (m < 60) return t('minAgo', { n: num(m) });
+  const h = Math.round(m / 60); if (h < 24) return t('hoursAgo', { n: num(h) });
+  return t('daysAgo', { n: num(Math.round(h / 24)) });
+}
