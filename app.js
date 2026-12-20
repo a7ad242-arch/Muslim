@@ -40,9 +40,10 @@ const routes = {
   owner: () => import('./v-owner.js'),
   mosques: () => import('./v-map.js'),
   achievements: () => import('./v-achieve.js'),
+  help: () => import('./v-help.js'),
   map: () => import('./v-map.js')
 };
-const TAB_OF = { home: 'home', quran: 'quran', read: 'quran', page: 'quran', search: 'quran', bookmarks: 'quran', listen: 'quran', qibla: 'qibla', learn: 'learn', family: 'learn', map: 'learn', achievements: 'learn' };
+const TAB_OF = { home: 'home', quran: 'quran', read: 'quran', page: 'quran', search: 'quran', bookmarks: 'quran', listen: 'quran', qibla: 'qibla', learn: 'learn', family: 'more', map: 'more', achievements: 'learn', help: 'more' };
 
 let cleanup = null;
 let renderSeq = 0;

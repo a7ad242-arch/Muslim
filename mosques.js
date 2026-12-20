@@ -3,7 +3,7 @@ import { fetchWithTimeout, store } from './util.js';
 import { distanceKm } from './geo.js';
 
 const LEAF = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/';
-const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
 
 let leafletP = null;
 export function loadLeaflet() {
@@ -29,22 +29,45 @@ function toMosque(e) {
   const lat = e.lat ?? (e.center && e.center.lat), lng = e.lon ?? (e.center && e.center.lon);
   if (lat == null || lng == null) return null;
   const tg = e.tags || {};
-  return { id: e.type[0] + e.id, lat, lng, name: tg.name || '', nameAr: tg['name:ar'] || '', nameEn: tg['name:en'] || '', jumuah: /friday|jum/i.test(tg.description || '') };
+  const small = tg.place_of_worship === 'musalla' || tg.place_of_worship === 'prayer_room' || /مصل[ىي]|musall?a|prayer\s*room/i.test(tg.name || '');
+  return { id: e.type[0] + e.id, lat, lng, name: tg.name || '', nameAr: tg['name:ar'] || '', nameEn: tg['name:en'] || '', small, jumuah: /friday|jum/i.test(tg.description || '') };
 }
 
+// remove duplicates: the same mosque is often mapped as a point AND a building outline
+function dedupe(list) {
+  const out = [];
+  for (const m of list) {
+    const twin = out.find(o => distanceKm(o.lat, o.lng, m.lat, m.lng) < 0.06 && (!o.name || !m.name || o.name === m.name));
+    if (twin) { if (!twin.name && m.name) Object.assign(twin, { name: m.name, nameAr: m.nameAr, nameEn: m.nameEn }); continue; }
+    out.push(m);
+  }
+  return out;
+}
+
+let lastCall = 0;
 async function overpass(query) {
+  // be polite to the free public servers: at most one request every 1.5 s from this phone
+  const wait = lastCall + 1500 - Date.now(); if (wait > 0) await new Promise(r => setTimeout(r, wait));
+  lastCall = Date.now();
   let lastErr;
   for (const base of OVERPASS) {
     try {
       const r = await fetchWithTimeout(base, { method: 'POST', body: 'data=' + encodeURIComponent(query), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }, 25000);
       if (!r.ok) throw new Error('HTTP ' + r.status);
       const j = await r.json();
-      return (j.elements || []).map(toMosque).filter(Boolean);
+      return dedupe((j.elements || []).map(toMosque).filter(Boolean));
     } catch (e) { lastErr = e; }
   }
   throw lastErr || new Error('overpass');
 }
-const Q = sel => `[out:json][timeout:25];(node["amenity"="place_of_worship"]["religion"="muslim"]${sel};way["amenity"="place_of_worship"]["religion"="muslim"]${sel};relation["amenity"="place_of_worship"]["religion"="muslim"]${sel};);out center 600;`;
+// Everything OpenStreetMap uses for mosques and prayer rooms (including ones mapped without a religion tag)
+const NAME_RE = 'مسجد|جامع|مصلى|مصلي|masjid|masjed|mosque|musall?a|jami|cami';
+const Q = (sel, max = 600) => `[out:json][timeout:25];(
+nwr["amenity"="place_of_worship"]["religion"~"^(muslim|islam|islamic)$"]${sel};
+nwr["building"="mosque"]${sel};
+nwr["amenity"="place_of_worship"][!"religion"]["name"~"${NAME_RE}",i]${sel};
+nwr["place_of_worship"~"^(musalla|prayer_room|mosque)$"]["religion"!~"^(christian|jewish|hindu|buddhist|sikh)$"]${sel};
+);out center ${max};`;
 
 /** Mosques inside a map area {s,w,n,e} */
 const bboxCache = new Map();
@@ -61,12 +84,27 @@ export async function mosquesInBox(b) {
 /** Mosques around a point (cached on the phone, refreshed when you move > 700 m) */
 export async function mosquesNear(lat, lng, radiusM = 1500) {
   const c = store.get('nearMosques', null);
-  if (c && distanceKm(lat, lng, c.lat, c.lng) < 0.7 && Date.now() - c.at < 7 * 864e5) return c.list;
+  if (c && distanceKm(lat, lng, c.lat, c.lng) < 0.7 && Date.now() - c.at < 7 * 864e5 && (c.r || 1500) >= radiusM) return c.list;
   try {
     const list = await overpass(Q(`(around:${radiusM},${lat},${lng})`));
-    store.set('nearMosques', { lat, lng, at: Date.now(), list: list.slice(0, 200) });
+    store.set('nearMosques', { lat, lng, r: radiusM, at: Date.now(), list: list.slice(0, 200) });
     return list;
   } catch (e) { return c ? c.list : []; }
+}
+
+/** The nearest mosques to a point, sorted by distance: [{...mosque, meters}] (cached 7 days per ~500 m area) */
+export async function nearby(lat, lng, { radius = 3000, limit = 15 } = {}) {
+  const key = `mq:${lat.toFixed(3)},${lng.toFixed(3)},${radius}`;
+  const cache = store.get('mqNearby', {});
+  let list;
+  if (cache[key] && Date.now() - cache[key].at < 7 * 864e5) list = cache[key].list;
+  else {
+    list = await overpass(Q(`(around:${radius},${lat},${lng})`, 400));
+    const keys = Object.keys(cache); if (keys.length > 12) delete cache[keys.sort((a, b) => cache[a].at - cache[b].at)[0]];
+    cache[key] = { at: Date.now(), list: list.slice(0, 300) };
+    store.set('mqNearby', cache);
+  }
+  return list.map(m => ({ ...m, meters: distanceKm(lat, lng, m.lat, m.lng) * 1000 })).filter(m => m.meters <= radius * 1.05).sort((a, b) => a.meters - b.meters).slice(0, limit);
 }
 export function nearest(list, lat, lng) {
   let best = null, bd = Infinity;

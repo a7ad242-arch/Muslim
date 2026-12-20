@@ -2,7 +2,7 @@
 import { settings, esc, icon, num, toast, debounce, sheet } from './util.js';
 import { t } from './i18n.js';
 import { header } from './v-settings.js';
-import { loadLeaflet, OSM_TILES, OSM_ATTR, mosquesInBox, mosqueName, directionsUrl, searchPlace } from './mosques.js';
+import { loadLeaflet, OSM_TILES, OSM_ATTR, nearby, mosqueName, directionsUrl, searchPlace } from './mosques.js';
 import { distanceKm, getPosition } from './geo.js';
 import { family } from './family.js';
 import { account } from './auth.js';
@@ -27,63 +27,89 @@ async function baseMap(el, center, zoom) {
   return { L, map };
 }
 
-// ---------------- Mosques of the world ----------------
-async function mosqueMap(el) {
+// ---------------- Mosques near me / near my child ----------------
+const walkMin = m => Math.max(1, Math.round(m / 80));
+async function mosqueMap(el, ctx) {
+  await account.readyPromise;
   const loc = settings.location;
-  const start = loc ? [loc.lat, loc.lng] : [21.4225, 39.8262];
-  el.innerHTML = `${header(t('mosqueMap'), '#/more', `<button class="icon-btn" id="mm-search" aria-label="${esc(t('search'))}">${icon('search')}</button><button class="icon-btn" id="mm-me" aria-label="${esc(t('useMyLocation'))}">${icon('pin')}</button>`)}
-    <div class="map-wrap"><div class="map-full"><div class="loader"></div></div><div class="map-hint" id="mm-hint"></div></div>
-    <section class="map-list"><div class="row-between"><b>${esc(t('nearestMosques'))}</b><small class="muted" id="mm-count"></small></div><div id="mm-list" class="list"></div></section>`;
-  const base = await baseMap(el, start, 14);
+  // who can we centre on? me, plus each linked child whose live location is shared with this parent
+  if (liveAvailable()) monitor.start();
+  const kidsWithLive = () => liveAvailable() ? family.kids.filter(k => { const lv = monitor.live[k.id]; return lv && lv.lat != null && lv.sharing !== false; }) : [];
+  let mode = ctx.query.kid ? 'kid:' + ctx.query.kid : 'me';
+  let radius = +(settings.mosqueRadius || 3000);
+  let me = loc ? { lat: loc.lat, lng: loc.lng } : null;
+  let area = null; // "this area" centre after the user moves the map
+  el.innerHTML = `${header(t('mosquesNearby'), '#/more', `<button class="icon-btn" id="mm-search" aria-label="${esc(t('search'))}">${icon('search')}</button>`)}
+    <div class="mq-controls"><div class="chips" id="mm-who"></div>
+      <div class="seg sm" id="mm-r">${[1000, 3000, 5000].map(r => `<button data-r="${r}" class="${r === radius ? 'on' : ''}">${num(r / 1000)} ${esc(t('kmShort'))}</button>`).join('')}</div></div>
+    <div class="map-wrap mq-map"><div class="map-full"><div class="loader"></div></div><div class="map-hint" id="mm-hint" hidden></div><button class="btn sm primary map-area-btn" id="mm-area" hidden>${icon('search')} ${esc(t('searchThisArea'))}</button></div>
+    <section class="map-list"><div class="row-between"><b id="mm-title"></b><small class="muted" id="mm-count"></small></div><div id="mm-list" class="list"></div>
+    <p class="tiny muted">${esc(t('mosqueDataNote'))}</p></section>`;
+  const base = await baseMap(el, me ? [me.lat, me.lng] : [21.4225, 39.8262], 14);
   if (!base) return;
   const { L, map } = base;
   const layer = L.layerGroup().addTo(map);
   const pin = L.divIcon({ className: 'mq-pin', html: '<span>🕌</span>', iconSize: [30, 30], iconAnchor: [15, 15] });
-  let me = loc ? { lat: loc.lat, lng: loc.lng } : null;
-  let meMarker = me ? L.circleMarker([me.lat, me.lng], { radius: 8, color: '#fff', weight: 3, fillColor: '#1a73e8', fillOpacity: 1 }).addTo(map) : null;
-  let current = [];
-  const hint = el.querySelector('#mm-hint');
-  const drawList = () => {
-    const c = map.getCenter();
-    const ref = me || { lat: c.lat, lng: c.lng };
-    const sorted = current.map(m => ({ m, d: distanceKm(ref.lat, ref.lng, m.lat, m.lng) * 1000 })).sort((a, b) => a.d - b.d).slice(0, 25);
-    el.querySelector('#mm-count').textContent = current.length ? t('mosquesFound', { n: num(current.length) }) : '';
-    el.querySelector('#mm-list').innerHTML = sorted.map(({ m, d }) => `<div class="surah-row mq-row" data-id="${esc(m.id)}">
-      <span class="num-badge">🕌</span><span class="sr-main"><b>${esc(mosqueName(m, settings.lang) || t('aMosque'))}</b><small class="muted">${fmtDist(d)}</small></span>
-      <a class="icon-btn" href="${directionsUrl(m.lat, m.lng)}" target="_blank" rel="noopener" aria-label="${esc(t('directions'))}">${icon('pin')}</a></div>`).join('') || `<p class="muted center tiny">${esc(map.getZoom() < 12 ? t('zoomInMosques') : t('noMosquesHere'))}</p>`;
-    el.querySelectorAll('.mq-row').forEach(r => r.onclick = e => { if (e.target.closest('a')) return; const m = current.find(x => x.id === r.dataset.id); if (m) { map.setView([m.lat, m.lng], 17); openPopup(m); } });
+  const hint = el.querySelector('#mm-hint'), areaBtn = el.querySelector('#mm-area');
+  let busy = false, programmatic = false, results = [];
+
+  const centre = () => {
+    if (mode === 'area' && area) return { ...area, label: t('thisArea'), emoji: '📍' };
+    if (mode.startsWith('kid:')) {
+      const k = family.kids.find(x => x.id === mode.slice(4)); const lv = k && monitor.live[k.id];
+      if (k && lv && lv.lat != null) return { lat: lv.lat, lng: lv.lng, label: k.name, emoji: k.avatar || '🧒' };
+      mode = 'me';
+    }
+    return me ? { ...me, label: t('me'), emoji: '🙂' } : null;
   };
-  const markers = {};
-  const openPopup = m => { const mk = markers[m.id]; if (mk) mk.openPopup(); };
-  const load = debounce(async () => {
-    if (!el.isConnected) return;
-    if (map.getZoom() < 12) { hint.textContent = t('zoomInMosques'); hint.hidden = false; layer.clearLayers(); current = []; drawList(); return; }
-    const b = map.getBounds();
-    hint.textContent = t('loadingMosques'); hint.hidden = false;
+  const drawWho = () => {
+    const ks = kidsWithLive();
+    el.querySelector('#mm-who').innerHTML = `<button class="chip ${mode === 'me' ? 'on' : ''}" data-who="me">🙂 ${esc(t('nearMe'))}</button>` +
+      ks.map(k => `<button class="chip ${mode === 'kid:' + k.id ? 'on' : ''}" data-who="kid:${esc(k.id)}">${esc(k.avatar || '🧒')} ${esc(t('nearKid', { n: k.name }))}</button>`).join('') +
+      (mode === 'area' ? `<button class="chip on" data-who="area">📍 ${esc(t('thisArea'))}</button>` : '');
+    el.querySelectorAll('[data-who]').forEach(b => b.onclick = () => { mode = b.dataset.who; load(); });
+  };
+  const drawList = c => {
+    el.querySelector('#mm-title').textContent = mode === 'me' ? t('nearestToYou') : t('nearestTo', { n: c.label });
+    el.querySelector('#mm-count').textContent = results.length ? t('mosquesFound', { n: num(results.length) }) : '';
+    el.querySelector('#mm-list').innerHTML = results.map((m, i) => `<div class="surah-row mq-row" data-i="${i}">
+      <span class="num-badge">${num(i + 1)}</span><span class="sr-main"><b>${esc(mosqueName(m, settings.lang) || (m.small ? t('prayerRoom') : t('aMosque')))}</b><small class="muted">${fmtDist(m.meters)} · 🚶 ${esc(t('walkMin', { n: num(walkMin(m.meters)) }))}</small></span>
+      <a class="btn sm ghost" href="${directionsUrl(m.lat, m.lng)}" target="_blank" rel="noopener">${icon('pin')} ${esc(t('directions'))}</a></div>`).join('')
+      || `<div class="empty">${icon('mosque')}<p>${esc(t('noMosquesRadius'))}</p>${radius < 5000 ? `<button class="btn sm primary" id="mm-wider">${esc(t('searchWider'))}</button>` : ''}</div>`;
+    el.querySelectorAll('.mq-row').forEach(r => r.onclick = e => { if (e.target.closest('a')) return; const m = results[+r.dataset.i]; programmatic = true; map.setView([m.lat, m.lng], 17); markers[r.dataset.i] && markers[r.dataset.i].openPopup(); });
+    const w = el.querySelector('#mm-wider'); if (w) w.onclick = () => { radius = radius < 3000 ? 3000 : 5000; settings.mosqueRadius = radius; syncR(); load(); };
+  };
+  let markers = [];
+  const syncR = () => el.querySelectorAll('[data-r]').forEach(b => b.classList.toggle('on', +b.dataset.r === radius));
+  const load = async () => {
+    if (!el.isConnected || busy) return;
+    drawWho();
+    const c = centre();
+    if (!c) { hint.hidden = false; hint.textContent = t('setLocationFirst'); return; }
+    busy = true; areaBtn.hidden = true; hint.hidden = false; hint.textContent = t('loadingMosques');
+    layer.clearLayers(); markers = [];
+    L.circle([c.lat, c.lng], { radius, weight: 1, opacity: .5, fillOpacity: .05 }).addTo(layer);
+    L.marker([c.lat, c.lng], { icon: L.divIcon({ className: 'kid-pin', html: `<span>${esc(c.emoji)}</span>`, iconSize: [36, 36], iconAnchor: [18, 18] }) }).addTo(layer);
+    programmatic = true; { const dLat = radius / 111320, dLng = radius / (111320 * Math.max(.2, Math.cos(c.lat * Math.PI / 180))); map.fitBounds([[c.lat - dLat, c.lng - dLng], [c.lat + dLat, c.lng + dLng]], { padding: [10, 10] }); }
     try {
-      current = await mosquesInBox({ s: b.getSouth(), w: b.getWest(), n: b.getNorth(), e: b.getEast() });
+      results = await nearby(c.lat, c.lng, { radius, limit: 15 });
       if (!el.isConnected) return;
-      layer.clearLayers();
-      for (const m of current) {
-        const name = mosqueName(m, settings.lang) || t('aMosque');
-        const ref = me || map.getCenter();
-        const d = distanceKm(ref.lat, ref.lng ?? ref.lon, m.lat, m.lng) * 1000;
-        markers[m.id] = L.marker([m.lat, m.lng], { icon: pin, title: name }).addTo(layer)
-          .bindPopup(`<b>${esc(name)}</b><br><small>${fmtDist(d)}</small><br><a href="${directionsUrl(m.lat, m.lng)}" target="_blank" rel="noopener">${esc(t('directions'))} ›</a>`);
-      }
-      hint.hidden = !!current.length; hint.textContent = current.length ? '' : t('noMosquesHere');
-      drawList();
-    } catch (e) { hint.hidden = false; hint.textContent = navigator.onLine ? t('mosquesBusy') : t('mapNeedsInternet'); }
-  }, 700);
-  map.on('moveend', load);
-  load();
-  el.querySelector('#mm-me').onclick = async () => {
-    try {
-      const p = await getPosition();
-      me = p; if (meMarker) meMarker.setLatLng([p.lat, p.lng]); else meMarker = L.circleMarker([p.lat, p.lng], { radius: 8, color: '#fff', weight: 3, fillColor: '#1a73e8', fillOpacity: 1 }).addTo(map);
-      map.setView([p.lat, p.lng], 15);
-    } catch (e) { toast(t('locationFailed')); }
+      results.forEach((m, i) => {
+        const name = mosqueName(m, settings.lang) || (m.small ? t('prayerRoom') : t('aMosque'));
+        markers[i] = L.marker([m.lat, m.lng], { icon: pin, title: name }).addTo(layer)
+          .bindPopup(`<b>${esc(name)}</b><br><small>${fmtDist(m.meters)}</small><br><a href="${directionsUrl(m.lat, m.lng)}" target="_blank" rel="noopener">${esc(t('directions'))} ›</a>`);
+      });
+      hint.hidden = true; drawList(c);
+    } catch (e) { results = []; hint.hidden = false; hint.textContent = navigator.onLine ? t('mosquesBusy') : t('mapNeedsInternet'); drawList(c); }
+    finally { busy = false; setTimeout(() => { programmatic = false; }, 600); }
   };
+  map.on('moveend', () => { if (!programmatic) areaBtn.hidden = false; });
+  areaBtn.onclick = () => { const m = map.getCenter(); area = { lat: m.lat, lng: m.lng }; mode = 'area'; load(); };
+  el.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { radius = +b.dataset.r; settings.mosqueRadius = radius; syncR(); load(); });
+  if (!me) { try { const p = await getPosition(); me = p; } catch (e) { } }
+  load();
+  const onLive = () => drawWho();
+  monitor.addEventListener('change', onLive);
   el.querySelector('#mm-search').onclick = () => {
     const s = sheet(`<h3 class="sheet-title">${esc(t('searchPlace'))}</h3><div class="search-box">${icon('search')}<input type="search" id="sp-q" placeholder="${esc(t('searchPlaceHint'))}"></div><div class="city-list" id="sp-list"></div>`);
     const inp = s.el.querySelector('#sp-q'); setTimeout(() => inp.focus(), 250);
@@ -92,11 +118,11 @@ async function mosqueMap(el) {
       try {
         const res = await searchPlace(q, settings.lang);
         s.el.querySelector('#sp-list').innerHTML = res.map((r, i) => `<button class="city" data-i="${i}"><b>${esc(r.name.split(',')[0])}</b><small>${esc(r.name.split(',').slice(1, 3).join(','))}</small></button>`).join('') || `<p class="muted center">${esc(t('noResults'))}</p>`;
-        s.el.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const r = res[+b.dataset.i]; s.close(); map.setView([r.lat, r.lng], 14); });
+        s.el.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const r = res[+b.dataset.i]; s.close(); area = { lat: r.lat, lng: r.lng }; mode = 'area'; load(); });
       } catch (e) { s.el.querySelector('#sp-list').innerHTML = `<p class="muted center">${esc(t('mapNeedsInternet'))}</p>`; }
-    }, 500));
+    }, 600));
   };
-  return () => { try { map.remove(); } catch (e) { } };
+  return () => { monitor.removeEventListener('change', onLive); try { map.remove(); } catch (e) { } };
 }
 
 // ---------------- Family map (children's live location) ----------------

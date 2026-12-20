@@ -2,6 +2,11 @@
 import { settings } from './util.js';
 import { EN2, AR2 } from './i18n-new.js';
 import { EN3, AR3, EN4, AR4 } from './i18n-map.js';
+import { EN_OWNER, AR_OWNER } from './i18n-owner.js';
+import { EN_MOSQ, AR_MOSQ } from './i18n-mosq.js';
+import { EN_FIX, AR_FIX } from './i18n-fix.js';
+import { EN_UI, AR_UI } from './i18n-ui.js';
+import { EN_FEAT, AR_FEAT } from './i18n-feat.js';
 
 const en = {
   appName: 'Muslim', tagline: 'Quran · Prayer · Qibla',
@@ -150,7 +155,7 @@ const ar = {
 };
 
 import { EXTRA } from './i18n-extra.js';
-Object.assign(en, EN2, EN3, EN4); Object.assign(ar, AR2, AR3, AR4);
+Object.assign(en, EN2, EN3, EN4, EN_OWNER, EN_MOSQ, EN_FIX, EN_UI, EN_FEAT); Object.assign(ar, AR2, AR3, AR4, AR_OWNER, AR_MOSQ, AR_FIX, AR_UI, AR_FEAT);
 const dicts = { en, ar, ...EXTRA };
 export const LANGS = [
   { code: 'ar', name: 'العربية', en: 'Arabic', rtl: true },

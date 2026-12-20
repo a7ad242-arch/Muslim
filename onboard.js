@@ -1,4 +1,4 @@
-// First-run steps: language → tour → account → location → notifications → children → done
+// First-run steps: language → quick tour → location → notifications → account (optional) → done
 import { settings, esc, icon, toast, store } from './util.js';
 import { t, LANGS } from './i18n.js';
 import { account } from './auth.js';
@@ -9,7 +9,7 @@ export function runOnboarding(onFinish) {
   wrap.className = 'ob-screen';
   document.body.appendChild(wrap);
   document.body.classList.add('ob-open');
-  const STEPS = ['lang', 'tour1', 'tour2', 'tour3', 'account', 'location', 'notify', 'kids', 'done'];
+  const STEPS = ['lang', 'tour1', 'location', 'notify', 'account', 'done']; // short & skippable; children are added later in Settings › Family
   let i = Math.min(store.get('obStep', 0), STEPS.length - 1);
   const finish = () => { store.del('obStep'); settings.onboarded = true; wrap.remove(); document.body.classList.remove('ob-open'); onFinish && onFinish(); };
   const go = n => { i = Math.max(0, Math.min(STEPS.length - 1, n)); if (STEPS[i] === 'kids' && !account.user) i += (n > i ? 1 : 1); store.set('obStep', i); draw(); };

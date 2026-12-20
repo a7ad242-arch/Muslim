@@ -10,6 +10,7 @@ import { idb, storageEstimate } from './idb.js';
 import { TRANSLATIONS, AYAH_RECITERS, isQuranDownloaded, downloadQuran, deleteQuran, isEditionDownloaded, downloadEdition, deleteEdition, TAFSIR } from './quran.js';
 import { listDownloads, deleteCached, AUDIO_CACHE, isCached, downloadUrl } from './audio.js';
 import { methodId, today, tz } from './times.js';
+import { family } from './family.js';
 import { SURAHS } from './surahs.js';
 
 export function header(title, back = '#/more', extra = '') {
@@ -95,6 +96,13 @@ export async function render(el, ctx) {
         <label class="set-row"><span>${esc(t('largeText'))}<small>${esc(t('largeTextDesc'))}</small></span><input type="checkbox" class="switch" data-bool="largeText" ${settings.largeText ? 'checked' : ''}></label>
         <label class="set-row"><span>${esc(t('time24'))}</span><input type="checkbox" class="switch" data-bool="time24" ${settings.time24 ? 'checked' : ''}></label>
         <label class="set-row"><span>${esc(t('keepAwake'))}<small>${esc(t('keepAwakeHint'))}</small></span><input type="checkbox" class="switch" data-bool="keepAwake" ${settings.keepAwake ? 'checked' : ''}></label>
+      </section>
+
+      <section class="card set-sec" id="sec-family">
+        <h3>${icon('hands')} ${esc(t('familyOptional'))}</h3>
+        <p class="tiny muted">${esc(t('familyOptionalDesc'))}</p>
+        ${family.kids.length ? `<div class="kid-chips">${family.kids.map(k => `<a class="chip" href="#/family">${esc(k.avatar)} ${esc(k.name)}</a>`).join('')}</div>` : ''}
+        <div class="row gap"><button class="btn primary grow" id="s-addkid">${icon('plus')} ${esc(t('addChild'))}</button>${family.kids.length ? `<a class="btn ghost grow" href="#/family">${esc(t('parentsPanel'))}</a>` : ''}</div>
       </section>
 
       <section class="card set-sec" id="sec-location">
@@ -185,6 +193,8 @@ export async function render(el, ctx) {
     rerender();
   };
   el.querySelectorAll('[data-set-theme]').forEach(b => b.onclick = () => { settings.theme = b.dataset.setTheme; rerender(); });
+  const ak = el.querySelector('#s-addkid');
+  if (ak) ak.onclick = async () => { const { quickAddKid } = await import('./v-family.js'); quickAddKid(() => setTimeout(() => render(el, ctx), 200)); };
   el.querySelectorAll('[data-bool]').forEach(c => c.onchange = () => { settings[c.dataset.bool] = c.checked; if (c.dataset.bool === 'showTranslation' && c.checked) downloadEdition(settings.translation).catch(() => { }); });
   $('#s-gps').onclick = async () => { if (await requestGps()) rerender(); };
   $('#s-city').onclick = () => openLocationPicker(rerender);

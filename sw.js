@@ -1,5 +1,5 @@
 // Muslim — Service Worker: full offline support
-const VERSION = '8d90556370';
+const VERSION = '4b7b838f8e';
 const SHELL = 'muslim-shell-' + VERSION;
 const DATA = 'muslim-data-v1';
 const FONTS = 'muslim-fonts-v1';
@@ -19,6 +19,7 @@ const PRECACHE = [
   "./cities.js",
   "./config.js",
   "./duas.js",
+  "./email.js",
   "./family.js",
   "./favicon-32.png",
   "./favicon.svg",
@@ -26,8 +27,13 @@ const PRECACHE = [
   "./hadith.js",
   "./hijri.js",
   "./i18n-extra.js",
+  "./i18n-feat.js",
+  "./i18n-fix.js",
   "./i18n-map.js",
+  "./i18n-mosq.js",
   "./i18n-new.js",
+  "./i18n-owner.js",
+  "./i18n-ui.js",
   "./i18n.js",
   "./icon-192.png",
   "./icon-512.png",
@@ -50,6 +56,7 @@ const PRECACHE = [
   "./v-achieve.js",
   "./v-athkar.js",
   "./v-family.js",
+  "./v-help.js",
   "./v-home.js",
   "./v-learn.js",
   "./v-listen.js",

@@ -1,5 +1,5 @@
 // Parents panel: children profiles, progress reports, prayer log, PIN lock + profile switcher
-import { settings, esc, icon, num, toast, sheet, confirmSheet } from './util.js';
+import { settings, esc, icon, num, toast, sheet, confirmSheet, copyText, shareText } from './util.js';
 import { t } from './i18n.js';
 import { account } from './auth.js';
 import { family, AVATARS, todayStr, setPin, hasPin, checkPin } from './family.js';
@@ -8,6 +8,7 @@ import { COURSES, HIFZ_PATH, READ_LESSONS } from './lessons-data.js';
 import { SURAHS } from './surahs.js';
 import { ADHAN_PRAYERS } from './prayer.js';
 import { levelOf, reachedOf } from './achievements.js';
+import { emailAvailable, sendEmail } from './email.js';
 import { monitor, liveAvailable, createPairCode, unlinkKid, sharing, unlinkThisPhone } from './childlink.js';
 
 export function askPin() {
@@ -44,8 +45,61 @@ function kidForm(k = {}) {
     <div class="grid2"><label class="set-col"><span>${esc(t('age'))}</span><input id="kf-age" type="number" min="2" max="99" value="${esc(k.age || '')}"></label>
     <label class="set-col"><span>${esc(t('dailyGoal'))}</span><select id="kf-goal">${[1, 2, 3, 5, 10, 20].map(g => `<option value="${g}" ${(k.goal || 2) == g ? 'selected' : ''}>${num(g)} ${esc(t('pagesWord'))}</option>`).join('')}</select></label></div>`;
 }
+function quickKidForm() {
+  return `<label class="set-col"><span>${esc(t('childName'))}</span><input id="kf-name" maxlength="30" autocomplete="off" placeholder="${esc(t('childNameHint'))}"></label>
+    <div class="set-col"><span>${esc(t('avatar'))}</span><div class="avatar-pick">${AVATARS.map((a, i) => `<button type="button" class="${i === 0 ? 'on' : ''}" data-av="${a}">${a}</button>`).join('')}</div></div>
+    <details class="more-opts"><summary>${esc(t('moreOptions'))}</summary>
+    <div class="grid2"><label class="set-col"><span>${esc(t('age'))}</span><input id="kf-age" type="number" inputmode="numeric" min="2" max="99"></label>
+    <label class="set-col"><span>${esc(t('dailyGoal'))}</span><select id="kf-goal">${[1, 2, 3, 5, 10, 20].map(g => `<option value="${g}" ${g === 2 ? 'selected' : ''}>${num(g)} ${esc(t('pagesWord'))}</option>`).join('')}</select></label></div></details>`;
+}
+/** Two-tap "add a child": name + avatar, then a success sheet with next steps. Works with or without an account. */
+export function quickAddKid(onDone) {
+  const s = sheet(`<h3 class="sheet-title">${esc(t('addChild'))}</h3><p class="muted tiny">${esc(t('addChildEasy'))}</p>${quickKidForm()}<button class="btn primary block" id="kf-save">${icon('plus')} ${esc(t('addChild'))}</button>`);
+  bindAvatar(s.el);
+  const inp = s.el.querySelector('#kf-name'); setTimeout(() => inp && inp.focus(), 300);
+  let busy = false;
+  const save = async () => {
+    if (busy) return;
+    const d = readKidForm(s.el); if (!d.name) { toast(t('nameRequired')); inp.focus(); return; }
+    busy = true;
+    const k = await family.addKid(d); s.close();
+    const canLink = account.user && account.mode === 'firebase';
+    const done = sheet(`<div class="center"><div class="cel-emoji">${esc(d.avatar)}</div><h2>${esc(t('childAdded', { n: d.name }))}</h2><p class="muted">${esc(t('childAddedNext'))}</p></div>
+      <button class="btn primary block" id="kd-learn">📚 ${esc(t('startLearningAs', { n: d.name }))}</button>
+      ${canLink ? `<button class="btn ghost block" id="kd-link">📱 ${esc(t('linkPhoneOptional'))}</button>` : ''}
+      <button class="btn ghost block" data-close>${esc(t('done'))}</button>`);
+    done.el.querySelector('#kd-learn').onclick = () => { family.switchTo(k.id); done.close(); location.hash = '#/learn'; };
+    const lk = done.el.querySelector('#kd-link');
+    if (lk) lk.onclick = async () => { done.close(); const m = await import('./childlink.js'); pairSheet(k, m); };
+    onDone && onDone(k);
+  };
+  s.el.querySelector('#kf-save').onclick = save;
+  inp.onkeydown = e => { if (e.key === 'Enter') save(); };
+}
+/** Show a one-time pairing code with clear steps, copy/share and a live countdown */
+async function pairSheet(k) {
+  let code;
+  try { code = await createPairCode(k); }
+  catch (e) { toast(t(e.code === 'needLive' ? 'needsLiveForLocation' : 'err_unknown')); return; }
+  const until = Date.now() + 15 * 60000;
+  const sh = sheet(`<div class="center"><h3>${esc(t('linkPhoneTitle', { n: k.name }))}</h3></div>
+    <ol class="steps-list"><li>${esc(t('pairStep1'))}</li><li>${esc(t('pairStep2'))}</li><li>${esc(t('pairStep3'))}</li></ol>
+    <div class="pair-code" dir="ltr">${esc(code.slice(0, 3))} ${esc(code.slice(3))}</div>
+    <p class="tiny muted center" id="pc-left"></p>
+    <div class="row gap"><button class="btn ghost grow" id="pc-copy">${icon('copy')} ${esc(t('copy'))}</button><button class="btn ghost grow" id="pc-share">${icon('share')} ${esc(t('share'))}</button></div>
+    ${emailAvailable() ? `<button class="btn ghost block" id="pc-email">✉️ ${esc(t('emailMeCode'))}</button>` : ''}
+    <p class="tiny">${esc(t('linkPhoneConsent'))}</p><button class="btn primary block" data-close>${esc(t('done'))}</button>`);
+  const em = sh.el.querySelector('#pc-email');
+  if (em) em.onclick = async () => { em.disabled = true; try { await sendEmail('pairCode', { code, kidName: k.name }); toast(t('codeEmailed', { e: account.user.email }), 5000); } catch (e) { toast(t(e.code === 'notConfigured' ? 'emailNotSetUser' : e.code === 'rate' ? 'emailErrRate' : e.code === 'verifyEmail' ? 'verifyYourEmail' : 'err_unknown'), 5000); em.disabled = false; } };
+  const left = sh.el.querySelector('#pc-left');
+  const tick = () => { if (!left.isConnected) return clearInterval(tm); const ms = until - Date.now(); if (ms <= 0) { left.textContent = t('codeExpired'); clearInterval(tm); return; } left.textContent = t('codeExpiresIn', { m: num(Math.floor(ms / 60000)), s: num(String(Math.floor(ms / 1000) % 60).padStart(2, '0')) }); };
+  const tm = setInterval(tick, 1000); tick();
+  sh.el.querySelector('#pc-copy').onclick = async () => { toast(await copyText(code) ? t('copied') : code); };
+  sh.el.querySelector('#pc-share').onclick = () => shareText(t('pairShareText', { c: code }), t('appName'));
+}
 function readKidForm(root) {
-  return { name: root.querySelector('#kf-name').value.trim(), avatar: (root.querySelector('.avatar-pick .on') || {}).dataset?.av || AVATARS[0], age: root.querySelector('#kf-age').value, goal: +root.querySelector('#kf-goal').value };
+  const age = root.querySelector('#kf-age'), goal = root.querySelector('#kf-goal');
+  return { name: root.querySelector('#kf-name').value.trim().slice(0, 30), avatar: (root.querySelector('.avatar-pick .on') || {}).dataset?.av || AVATARS[0], age: age ? age.value : '', goal: goal ? +goal.value || 2 : 2 };
 }
 function bindAvatar(root) { root.querySelectorAll('[data-av]').forEach(b => b.onclick = () => root.querySelectorAll('[data-av]').forEach(x => x.classList.toggle('on', x === b))); }
 
@@ -82,12 +136,7 @@ function childPhoneView(el) {
 export async function render(el, ctx) {
   await account.readyPromise;
   if (account.isChildDevice) return childPhoneView(el);
-  if (!account.user) {
-    const { authForm, bindAuth } = await import('./v-account.js');
-    el.innerHTML = `${header(t('parentsPanel'), '#/more')}<section class="card center"><div class="big-ic">${icon('hands')}</div><h2>${esc(t('parentsPanel'))}</h2><p class="muted">${esc(t('parentsNeedAccount'))}</p></section><section class="card">${authForm('signup')}</section>`;
-    bindAuth(el, () => render(el, ctx));
-    return;
-  }
+
   if (family.isKidMode() || hasPin()) { if (!(await askPin())) { location.hash = '#/home'; return; } }
   if (!el.isConnected) return;
   const L = settings.lang;
@@ -95,6 +144,8 @@ export async function render(el, ctx) {
   const draw = () => {
     const act = family.active();
     el.innerHTML = `${header(t('parentsPanel'), '#/more', `<button class="icon-btn" id="fp-pin" aria-label="PIN">${icon('settings')}</button>`)}
+      ${account.user ? '' : `<a class="card hint-card" href="#/account">${icon('hands')}<span><b>${esc(t('familyGuestTitle'))}</b><small class="muted">${esc(t('familyGuestDesc'))}</small></span>${icon('chev', 'flip-rtl end')}</a>`}
+      <button class="btn primary block pad-x-btn" id="fp-add-top">${icon('plus')} ${esc(t('addChild'))}</button>
       <section class="card family-hero"><div><small class="muted">${esc(t('nowLearningLabel'))}</small><b>${esc(act.avatar)} ${esc(act.name || t('me'))}</b></div><button class="btn sm ghost" id="fp-switch">${esc(t('switchProfile'))}</button></section>
       <a class="card map-cta" href="#/map">${icon('pin')}<span><b>${esc(t('familyMap'))}</b><small class="muted">${esc(t('familyMapDesc'))}</small></span>${icon('chev', 'flip-rtl end')}</a>
       <h3 class="section-title">🏆 ${esc(t('familyProgress'))}</h3>
@@ -114,19 +165,13 @@ export async function render(el, ctx) {
       <button class="btn primary block pad-x-btn" id="fp-add">${icon('plus')} ${esc(t('addChild'))}</button>
       <p class="tiny muted pad-x center">${esc(account.mode === 'firebase' ? t('familySynced') : t('familyLocal'))}</p>`;
     el.querySelector('#fp-add').onclick = addKid;
+    el.querySelector('#fp-add-top').onclick = addKid;
     el.querySelector('#fp-switch').onclick = openProfileSwitcher;
     el.querySelector('#fp-pin').onclick = pinSheet;
     el.querySelectorAll('[data-kid]').forEach(b => b.onclick = () => kidDetail(b.dataset.kid));
   };
 
-  const addKid = () => {
-    const s = sheet(`<h3 class="sheet-title">${esc(t('addChild'))}</h3>${kidForm()}<button class="btn primary block" id="kf-save">${esc(t('save'))}</button>`);
-    bindAvatar(s.el);
-    s.el.querySelector('#kf-save').onclick = async () => {
-      const d = readKidForm(s.el); if (!d.name) { toast(t('nameRequired')); return; }
-      await family.addKid(d); s.close(); toast(t('childAdded', { n: d.name }));
-    };
-  };
+  const addKid = () => quickAddKid();
   const pinSheet = () => {
     const s = sheet(`<h3 class="sheet-title">${esc(t('parentPin'))}</h3><p class="muted">${esc(t('pinHint'))}</p>
       <input type="password" inputmode="numeric" maxlength="6" id="np" class="big-input pin-input" placeholder="••••">
@@ -162,15 +207,7 @@ export async function render(el, ctx) {
     sh.el.querySelector('#kd-go').onclick = () => { family.switchTo(k.id); sh.close(); location.hash = '#/learn'; };
     sh.el.querySelectorAll('[data-mon]').forEach(c => c.onchange = async () => { const mon = { ...(k.monitor || {}), [c.dataset.mon]: c.checked }; await family.updateKid(k.id, { monitor: mon }); toast(t('saved')); });
     const lk = sh.el.querySelector('#kd-link');
-    if (lk) lk.onclick = async () => {
-      try {
-        const code = await createPairCode(k);
-        sh.close();
-        sheet(`<div class="center"><h3>${esc(t('linkPhoneTitle', { n: k.name }))}</h3><p class="muted">${esc(t('linkPhoneSteps'))}</p>
-          <div class="pair-code" dir="ltr">${esc(code.slice(0, 3))} ${esc(code.slice(3))}</div><p class="tiny muted">${esc(t('codeExpires'))}</p>
-          <p class="tiny">${esc(t('linkPhoneConsent'))}</p><button class="btn primary block" data-close>${esc(t('ok'))}</button></div>`);
-      } catch (e) { toast(t(e.code === 'needLive' ? 'needsLiveForLocation' : 'err_unknown')); }
-    };
+    if (lk) lk.onclick = () => { sh.close(); pairSheet(k); };
     const ul = sh.el.querySelector('#kd-unlink');
     if (ul) ul.onclick = async () => { if (await confirmSheet(t('unlinkPhone'), t('unlinkParentConfirm', { n: k.name }), t('unlinkPhone'), t('cancel'))) { await unlinkKid(k.id); sh.close(); toast(t('saved')); } };
     sh.el.querySelector('#kd-edit').onclick = () => {

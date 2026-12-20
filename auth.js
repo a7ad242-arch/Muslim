@@ -1,7 +1,7 @@
 // Accounts & cloud data.
 // • With FIREBASE_CONFIG in config.js → live accounts (Firebase Auth + Firestore, works offline after first login)
 // • Without it → accounts are kept on this phone only (same features, no server needed)
-import { FIREBASE_CONFIG, OWNER_EMAIL } from './config.js';
+import { FIREBASE_CONFIG, OWNER_EMAIL, APP_CHECK_SITE_KEY } from './config.js';
 import { store } from './util.js';
 
 const FB = 'https://www.gstatic.com/firebasejs/10.12.2/';
@@ -53,6 +53,11 @@ class Account extends EventTarget {
       import(FB + 'firebase-app.js'), import(FB + 'firebase-auth.js'), import(FB + 'firebase-firestore.js')
     ]);
     const app = appM.initializeApp(FIREBASE_CONFIG);
+    // App Check (optional): proves requests come from this app, blocking bots and scripted abuse
+    if (APP_CHECK_SITE_KEY) {
+      try { const ac = await import(FB + 'firebase-app-check.js'); ac.initializeAppCheck(app, { provider: new ac.ReCaptchaV3Provider(APP_CHECK_SITE_KEY), isTokenAutoRefreshEnabled: true }); }
+      catch (e) { console.warn('App Check', e); }
+    }
     const auth = authM.getAuth(app);
     let db;
     try { db = fsM.initializeFirestore(app, { localCache: fsM.persistentLocalCache({ tabManager: fsM.persistentMultipleTabManager() }) }); }

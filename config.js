@@ -30,6 +30,10 @@ export const FIREBASE_CONFIG = {
 */
 
 // 3) App name shown on screens (optional)
+/* Firebase App Check (bot / DDoS protection for the database). Optional: paste your reCAPTCHA v3 SITE key here
+   (the site key is public — never put a secret key here). Leave '' to keep it off. */
+export const APP_CHECK_SITE_KEY = '';
+
 export const APP_NAME = { en: 'Muslim', ar: 'مسلم' };
 
 // 4) Allow opening in a normal browser tab (true) or only from the Home Screen (false)
