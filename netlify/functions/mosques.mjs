@@ -29,7 +29,7 @@ export default async (req, context) => {
   if (![1000, 3000, 5000].includes(r)) return json(400, { error: 'radius' });
   const cell = cellFor(lat, lng, r);
   const store = getStore('mosques');
-  const cached = await store.get('c:' + cell.key, { type: 'json' }).catch(() => null);
+  const cached = await store.get('c2:' + cell.key, { type: 'json' }).catch(() => null);
   if (cached && Date.now() - cached.at < FRESH) return json(200, { ...cached, cell: cell.key, src: 'cache' }, 'public, max-age=3600, s-maxage=86400');
 
   const ip = context.ip || req.headers.get('x-nf-client-connection-ip') || 'unknown';
@@ -38,7 +38,7 @@ export default async (req, context) => {
   try {
     const list = await raceServers(serversFor(cell.lat, cell.lng), buildQuery(cell.lat, cell.lng, cell.queryRadius), { timeout: 18000, stagger: 1500, headers: { 'User-Agent': UA } });
     const rec = { at: Date.now(), lat: cell.lat, lng: cell.lng, r: cell.queryRadius, list: list.slice(0, 400) };
-    await store.setJSON('c:' + cell.key, rec).catch(() => { });
+    await store.setJSON('c2:' + cell.key, rec).catch(() => { });
     return json(200, { ...rec, cell: cell.key, src: 'live' }, 'public, max-age=3600, s-maxage=86400');
   } catch (e) {
     if (cached && Date.now() - cached.at < STALE_OK) return json(200, { ...cached, cell: cell.key, src: 'stale' }, 'public, max-age=600');

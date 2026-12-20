@@ -59,7 +59,7 @@ export function parseElements(elements = []) {
     const lat = e.lat ?? (e.center && e.center.lat), lng = e.lon ?? (e.center && e.center.lon);
     if (lat == null || lng == null) continue;
     const small = tg.place_of_worship === 'musalla' || tg.place_of_worship === 'prayer_room' || /مصل[ىي]|musall?a|prayer\s*room/i.test(tg.name || '');
-    list.push({ id: e.type[0] + e.id, lat: +(+lat).toFixed(6), lng: +(+lng).toFixed(6), name: tg.name || '', nameAr: tg['name:ar'] || '', nameEn: tg['name:en'] || '', small });
+    list.push({ id: e.type[0] + e.id, lat: +(+lat).toFixed(6), lng: +(+lng).toFixed(6), name: tg.name || '', nameAr: tg['name:ar'] || '', nameEn: tg['name:en'] || '', small, ...(!tg.name && tg['addr:street'] ? { street: String(tg['addr:street']).slice(0, 60) } : {}) });
   }
   return dedupe(list);
 }

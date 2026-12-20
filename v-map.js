@@ -12,6 +12,10 @@ import { createMap } from './mapkit.js';
 
 const fmtDist = m => m < 1000 ? `${num(Math.round(m))} ${t('mShort')}` : `${num((m / 1000).toFixed(m < 10000 ? 1 : 0))} ${t('kmShort')}`;
 const walkMin = m => Math.max(1, Math.round(m / 80));
+// Arabic counts words differently: دقيقة واحدة، دقيقتان، ٣–١٠ دقائق، ١١+ دقيقة
+const walkText = meters => { const n = walkMin(meters);
+  if (settings.lang === 'ar') { if (n === 1) return t('walkMin1'); if (n === 2) return t('walkMin2'); if (n <= 10) return t('walkMinFew', { n: num(n) }); }
+  return t('walkMin', { n: num(n) }); };
 const MOSQUE_PIN = n => `<span class="pin-body"><b>${num(n)}</b></span>`;
 
 export async function render(el, ctx) {
@@ -62,7 +66,7 @@ async function mosqueMap(el, ctx) {
       (mode === 'area' ? `<button class="chip on" data-who="area">🗺️ ${esc(t('thisArea'))}</button>` : '');
     el.querySelectorAll('[data-who]').forEach(b => b.onclick = () => { if (b.dataset.who === mode) return; mode = b.dataset.who; load(); });
   };
-  const nameOf = m => mosqueName(m, settings.lang) || (m.small ? t('prayerRoom') : t('aMosque'));
+  const nameOf = m => mosqueName(m, settings.lang) || ((m.small ? t('prayerRoom') : t('aMosque')) + (m.street ? ' · ' + m.street : ''));
   const select = i => {
     selected = i;
     pins.forEach((p, j) => p.el && p.el.classList.toggle('on', j === i));
@@ -75,7 +79,7 @@ async function mosqueMap(el, ctx) {
     el.querySelector('#mm-count').textContent = results.length ? t('mosquesFound', { n: num(results.length) }) : '';
     listEl.innerHTML = results.map((m, i) => `<div class="mq-row" data-i="${i}" role="button" tabindex="0">
         <span class="mq-num">${num(i + 1)}</span>
-        <span class="sr-main"><b>${esc(nameOf(m))}</b><small class="muted">${fmtDist(m.meters)} · 🚶 ${esc(t('walkMin', { n: num(walkMin(m.meters)) }))}</small></span>
+        <span class="sr-main"><b>${esc(nameOf(m))}</b><small class="muted">${fmtDist(m.meters)} · 🚶 ${esc(walkText(m.meters))}</small></span>
         <a class="btn sm ghost" href="${directionsUrl(m.lat, m.lng)}" target="_blank" rel="noopener" aria-label="${esc(t('directions'))}">${icon('pin')}<span>${esc(t('directions'))}</span></a></div>`).join('');
     listEl.querySelectorAll('.mq-row').forEach(r => {
       const go = e => { if (e.target.closest('a')) return; select(+r.dataset.i); el.querySelector('.mq-mapbox').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
@@ -94,7 +98,7 @@ async function mosqueMap(el, ctx) {
     meta.mePin = map.addMarker({ lat: c.lat, lng: c.lng, html: `<span class="pin-me">${esc(c.emoji)}</span>`, className: 'me' });
     results.forEach((m, i) => pins.push(map.addMarker({
       lat: m.lat, lng: m.lng, html: MOSQUE_PIN(i + 1), className: 'mosque',
-      popup: `<b>${esc(nameOf(m))}</b><br><small>${fmtDist(m.meters)} · 🚶 ${esc(t('walkMin', { n: num(walkMin(m.meters)) }))}</small><br><a href="${directionsUrl(m.lat, m.lng)}" target="_blank" rel="noopener">${esc(t('directions'))} ›</a>`,
+      popup: `<b>${esc(nameOf(m))}</b><br><small>${fmtDist(m.meters)} · 🚶 ${esc(walkText(m.meters))}</small><br><a href="${directionsUrl(m.lat, m.lng)}" target="_blank" rel="noopener">${esc(t('directions'))} ›</a>`,
       onClick: () => select(i)
     })));
   };
