@@ -1,6 +1,7 @@
 // First-run steps: language → quick tour → location → notifications → account (optional) → done
 import { settings, esc, icon, toast, store } from './util.js';
 import { t, LANGS } from './i18n.js';
+import { langChoicesHtml, bindLangChoices } from './langpick.js';
 import { account } from './auth.js';
 import { family, AVATARS } from './family.js';
 
@@ -23,7 +24,7 @@ export function runOnboarding(onFinish) {
     let body = '', footer = `<button class="btn primary block" id="ob-next">${esc(t('next'))}</button>`;
     if (s === 'lang') {
       body = `<img class="ob-logo" src="icon-192.png" alt=""><h2>${esc(t('chooseLanguage'))}</h2>
-        <div class="lang-grid">${LANGS.map(l => `<button class="${settings.lang === l.code ? 'on' : ''}" data-l="${l.code}" dir="${l.rtl ? 'rtl' : 'ltr'}"><b>${esc(l.name)}</b><small>${esc(l.en)}</small></button>`).join('')}</div>`;
+        ${langChoicesHtml(settings.lang)}`;
     } else if (s === 'tour1') body = tour('🕌', t('tour1Title'), t('tour1Body'), [t('tour1b1'), t('tour1b2'), t('tour1b3')]);
     else if (s === 'tour2') body = tour('📖', t('tour2Title'), t('tour2Body'), [t('tour2b1'), t('tour2b2'), t('tour2b3')]);
     else if (s === 'tour3') body = tour('👨‍👩‍👧', t('tour3Title'), t('tour3Body'), [t('tour3b1'), t('tour3b2'), t('tour3b3')]);
@@ -66,7 +67,7 @@ export function runOnboarding(onFinish) {
     if ($('#ob-next')) $('#ob-next').onclick = next;
     if ($('#ob-skip')) $('#ob-skip').onclick = next;
     if ($('#ob-finish')) $('#ob-finish').onclick = finish;
-    wrap.querySelectorAll('[data-l]').forEach(b => b.onclick = () => { settings.lang = b.dataset.l; draw(); });
+    bindLangChoices(wrap, () => draw());
     if (s === 'account' && !account.user) {
       const { bindAuth, openLinkSheet } = await import('./v-account.js');
       bindAuth(wrap, () => next());

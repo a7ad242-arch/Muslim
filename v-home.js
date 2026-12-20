@@ -49,25 +49,22 @@ export async function render(el) {
         <div class="greet"><small>${esc(greeting())}</small><b>${esc(t('salam'))}${family.active().name ? '، ' + esc(family.active().name) : ''} 👋</b></div>
         <a class="icon-btn on-dark" href="#/settings" aria-label="${esc(t('settings'))}">${icon('settings')}</a>
       </div>
-      <a class="loc-chip" href="#/settings?sec=location">${icon('pin')}<span>${esc(locationName(settings.location))}</span></a>
-      <div class="hero-dates"><div id="h-hijri" class="hijri"></div><div id="h-greg" class="greg"></div></div>
-      <div class="next-wrap">
-        <div class="ring"><svg viewBox="0 0 120 120"><circle class="ring-bg" cx="60" cy="60" r="54"/><circle id="h-ring" class="ring-fg" cx="60" cy="60" r="54" stroke-dasharray="339.3" stroke-dashoffset="339.3"/></svg>
-          <div class="ring-in"><small id="h-next-label"></small><b id="h-next-name"></b><span id="h-next-time"></span></div></div>
-        <div class="next-info">
-          <div class="countdown" id="h-count">--:--:--</div>
-          <div class="muted-light" id="h-count-label"></div>
-          <div class="iqama-pill" id="h-iqama" hidden></div>
-        </div>
+      <div class="hero-meta"><a class="loc-chip" href="#/settings?sec=location">${icon('pin')}<span>${esc(locationName(settings.location))}</span></a>
+        <div class="hero-dates"><div id="h-hijri" class="hijri"></div><div id="h-greg" class="greg"></div></div></div>
+      <div class="next-card">
+        <div class="nc-row"><div class="nc-name"><small id="h-next-label"></small><b id="h-next-name"></b></div><div class="nc-time" id="h-next-time"></div></div>
+        <div class="nc-count countdown" id="h-count">--:--:--</div>
+        <div class="nc-bar" aria-hidden="true"><i id="h-ring"></i></div>
+        <div class="nc-foot"><span id="h-count-label"></span><span class="now-clock" id="h-clock"></span></div>
+        <div class="iqama-pill" id="h-iqama" hidden></div>
       </div>
-      <div class="now-clock" id="h-clock"></div>
     </header>
 
     <div id="h-ann"></div>
-    <section class="card today-card" id="h-track"></section>
     <section class="card prayers" id="h-prayers"></section>
     <div class="method-note"><a href="#/settings?sec=prayer">${icon('info')} <span id="h-method"></span></a></div>
     <section class="card ramadan" id="h-ramadan" hidden></section>
+    <section class="card today-card" id="h-track"></section>
 
     <h3 class="section-title">${esc(t('quickAccess'))}</h3>
     <section class="quick-grid">
@@ -167,7 +164,7 @@ export async function render(el) {
       el.querySelector('#h-count-label').textContent = t('untilAdhan', { p: label });
       const startTs = st.current ? st.current.ts : nx.ts - 6 * 3600000;
       const frac = Math.min(1, Math.max(0, (now - startTs) / (nx.ts - startTs)));
-      ring.style.strokeDashoffset = (339.3 * (1 - frac)).toFixed(1);
+      ring.style.width = (frac * 100).toFixed(1) + '%';
     }
     const iq = el.querySelector('#h-iqama');
     if (st.pendingIqama) {

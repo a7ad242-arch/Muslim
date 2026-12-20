@@ -4,6 +4,7 @@ const SHELL = 'muslim-shell-' + VERSION;
 const DATA = 'muslim-data-v1';
 const FONTS = 'muslim-fonts-v1';
 const AUDIO = 'muslim-audio-v1';
+const MAPS = 'muslim-maps-v1';
 const PRECACHE = __PRECACHE__;
 const FONT_CSS = 'https://fonts.googleapis.com/css2?family=Amiri+Quran&family=Amiri:wght@400;700&family=Scheherazade+New:wght@400;700&family=Noto+Naskh+Arabic:wght@400;600&family=Tajawal:wght@400;500;700;800&family=Inter:wght@400;500;600;700&display=swap';
 
@@ -30,7 +31,7 @@ self.addEventListener('install', event => {
 
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
-    const keep = [SHELL, DATA, FONTS, AUDIO];
+    const keep = [SHELL, DATA, FONTS, AUDIO, MAPS];
     for (const k of await caches.keys()) if (k.startsWith('muslim-') && !keep.includes(k)) await caches.delete(k);
     if (self.registration.navigationPreload) { try { await self.registration.navigationPreload.disable(); } catch (e) { } }
     await self.clients.claim();
@@ -64,6 +65,18 @@ async function cacheFirst(req, cacheName, { ignoreSearch = false } = {}) {
   if (hit) return hit;
   const res = await fetch(req);
   if (res && (res.ok || res.type === 'opaque')) c.put(req, res.clone()).catch(() => { });
+  return res;
+}
+// cache-first with a size cap (oldest entries are removed first) — used for map tiles
+async function cacheLimited(req, cacheName, max) {
+  const c = await caches.open(cacheName);
+  const hit = await c.match(req, { ignoreVary: true });
+  if (hit) return hit;
+  const res = await fetch(req);
+  if (res && res.ok) {
+    await c.put(req, res.clone()).catch(() => { });
+    c.keys().then(keys => { if (keys.length > max) keys.slice(0, keys.length - max + 50).forEach(k => c.delete(k)); }).catch(() => { });
+  }
   return res;
 }
 async function staleWhileRevalidate(req, cacheName) {
@@ -128,7 +141,12 @@ self.addEventListener('fetch', event => {
   }
 
   // Map library
-  if (url.hostname === 'cdn.jsdelivr.net' && url.pathname.includes('/leaflet@')) { event.respondWith(cacheFirst(req, FONTS)); return; }
+  if (url.hostname === 'cdn.jsdelivr.net' && (url.pathname.includes('/leaflet@') || url.pathname.includes('/maplibre-gl@') || url.pathname.includes('/mapbox-gl-rtl-text@'))) { event.respondWith(cacheFirst(req, FONTS)); return; }
+  // Vector map (OpenFreeMap): styles/fonts/sprites refresh in the background; tiles are versioned, keep the most recent ones
+  if (url.hostname === 'tiles.openfreemap.org') {
+    event.respondWith(/\.pbf$/.test(url.pathname) ? cacheLimited(req, MAPS, 700) : staleWhileRevalidate(req, MAPS));
+    return;
+  }
   // Firebase SDK (so login works offline after the first visit)
   if (url.hostname === 'www.gstatic.com' && url.pathname.startsWith('/firebasejs/')) { event.respondWith(cacheFirst(req, FONTS)); return; }
   // Fonts

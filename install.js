@@ -1,6 +1,7 @@
 // "Home Screen only" gate: shows install steps for iPhone / Android / computer
 import { settings, esc, icon, copyText, toast } from './util.js';
 import { t, LANGS } from './i18n.js';
+import { bindLangChoices } from './langpick.js';
 
 export function isStandalone() {
   return ['standalone', 'fullscreen', 'minimal-ui', 'window-controls-overlay'].some(m => matchMedia(`(display-mode: ${m})`).matches)
@@ -52,7 +53,7 @@ export function renderGate(root, rerender) {
     <div class="gate">
       <div class="hero-pattern"></div>
       <div class="gate-top">
-        <select id="ig-lang" aria-label="language">${LANGS.map(l => `<option value="${l.code}" ${l.code === settings.lang ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select>
+        <div class="gate-langs">${['ar', 'en'].map(c => `<button type="button" class="${settings.lang === c ? 'on' : ''}" data-lang="${c}">${c === 'ar' ? 'العربية' : 'English'}</button>`).join('')}<button type="button" class="${['ar', 'en'].includes(settings.lang) ? '' : 'on'}" data-lang-more>${icon('globe')} ${esc(['ar', 'en'].includes(settings.lang) ? t('more') : (LANGS.find(l => l.code === settings.lang) || {}).name || t('more'))}</button></div>
       </div>
       <img class="gate-logo" src="icon-192.png" alt="">
       <h1>${esc(t('appName'))}</h1>
@@ -64,7 +65,7 @@ export function renderGate(root, rerender) {
       </div>
       <p class="gate-why">${esc(t('installWhy'))}</p>
     </div>`;
-  root.querySelector('#ig-lang').onchange = e => { settings.lang = e.target.value; rerender(); };
+  bindLangChoices(root, () => rerender());
   const ib = root.querySelector('#ig-install');
   const showBtn = () => { if (ib) ib.hidden = !deferred; };
   document.addEventListener('can-install', showBtn);

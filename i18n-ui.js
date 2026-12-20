@@ -1,5 +1,13 @@
 // v5 strings (family, help, more, onboarding) — English + Arabic.
 export const EN_UI = {
+  about: 'About the app',
+  noKidsYet: 'No children added yet',
+  moreLanguages: 'More languages', moreLanguagesDesc: '{n} other languages', changeLanguage: 'Tap to change', searchLanguage: 'Search languages…',
+  moreLanguagesNote: 'The app is fully written in Arabic and English. In other languages the main screens are translated; some details may appear in English.',
+  regSouthAsia: 'South Asia', regSoutheastAsia: 'Southeast Asia', regMiddleEast: 'Middle East', regEurope: 'Europe', regAfrica: 'Africa',
+  guestUser: 'Guest', signInToSync: 'Sign in to back up your progress', childPhone: "Child's phone", searchMenu: 'Search the menu…', moreApp: 'App',
+  setGroupApp: 'App', setGroupPrayer: 'Prayer', setGroupQuran: 'Quran & Qibla', setGroupData: 'Data', notSet: 'Not set',
+  setDesc_alerts: 'Adhan voice, iqama and reminders', setDesc_quran: 'Translation, font and reciter', setDesc_qibla: 'Compass correction', setDesc_backup: 'Export, import or reset',
   childNameHint: 'e.g. Omar', moreOptions: 'More options (age, daily goal)', addChildEasy: 'Just a name is enough. You can change everything later.',
   childAddedNext: 'What would you like to do now?', startLearningAs: 'Start learning as {n}', linkPhoneOptional: 'Link their phone (optional)', done: 'Done',
   pairStep1: "On the child's phone, open this app.", pairStep2: 'Go to More › Account › "This is my child\'s phone".', pairStep3: 'Type this code. It works once, for 15 minutes.',
@@ -22,6 +30,14 @@ export const EN_UI = {
   faq_q_install: 'How do I install the app?', faq_a_install: 'On iPhone open the site in Safari, tap Share › Add to Home Screen, then open it from your Home Screen.'
 };
 export const AR_UI = {
+  about: 'عن التطبيق',
+  noKidsYet: 'لم تتم إضافة أطفال بعد',
+  moreLanguages: 'لغات أخرى', moreLanguagesDesc: '{n} لغة أخرى', changeLanguage: 'اضغط للتغيير', searchLanguage: 'ابحث عن لغة…',
+  moreLanguagesNote: 'التطبيق مكتوب بالكامل بالعربية والإنجليزية. في اللغات الأخرى تُترجم الشاشات الرئيسية وقد تظهر بعض التفاصيل بالإنجليزية.',
+  regSouthAsia: 'جنوب آسيا', regSoutheastAsia: 'جنوب شرق آسيا', regMiddleEast: 'الشرق الأوسط', regEurope: 'أوروبا', regAfrica: 'أفريقيا',
+  guestUser: 'ضيف', signInToSync: 'سجّل الدخول لحفظ تقدمك', childPhone: 'هاتف طفل', searchMenu: 'ابحث في القائمة…', moreApp: 'التطبيق',
+  setGroupApp: 'التطبيق', setGroupPrayer: 'الصلاة', setGroupQuran: 'القرآن والقبلة', setGroupData: 'البيانات', notSet: 'غير محدد',
+  setDesc_alerts: 'صوت الأذان والإقامة والتذكيرات', setDesc_quran: 'الترجمة والخط والقارئ', setDesc_qibla: 'تصحيح البوصلة', setDesc_backup: 'تصدير أو استيراد أو إعادة ضبط',
   childNameHint: 'مثال: عمر', moreOptions: 'خيارات أخرى (العمر، الهدف اليومي)', addChildEasy: 'يكفي الاسم فقط، ويمكنك تغيير كل شيء لاحقًا.',
   childAddedNext: 'ماذا تريد أن تفعل الآن؟', startLearningAs: 'ابدأ التعلم باسم {n}', linkPhoneOptional: 'ربط هاتفه (اختياري)', done: 'تم',
   pairStep1: 'افتح هذا التطبيق على هاتف الطفل.', pairStep2: 'اذهب إلى المزيد › الحساب › «هذا هاتف طفلي».', pairStep3: 'اكتب هذا الرمز. يعمل مرة واحدة خلال ١٥ دقيقة.',

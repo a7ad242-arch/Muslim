@@ -11,6 +11,7 @@ import { TRANSLATIONS, AYAH_RECITERS, isQuranDownloaded, downloadQuran, deleteQu
 import { listDownloads, deleteCached, AUDIO_CACHE, isCached, downloadUrl } from './audio.js';
 import { methodId, today, tz } from './times.js';
 import { family } from './family.js';
+import { langChoicesHtml, bindLangChoices } from './langpick.js';
 import { SURAHS } from './surahs.js';
 
 export function header(title, back = '#/more', extra = '') {
@@ -83,14 +84,21 @@ export async function render(el, ctx) {
   const opt = (v, label, sel) => `<option value="${esc(v)}" ${sel ? 'selected' : ''}>${esc(label)}</option>`;
   const T = today();
 
+  const SECS = [
+    ['setGroupApp', [['general', 'globe', 'general'], ['family', 'hands', 'familyOptional']]],
+    ['setGroupPrayer', [['location', 'pin', 'location'], ['prayer', 'mosque', 'prayerCalc'], ['alerts', 'bell', 'alertsSounds']]],
+    ['setGroupQuran', [['quran', 'book', 'quranSettings'], ['qibla', 'compass', 'qibla']]],
+    ['setGroupData', [['backup', 'layers', 'backup'], ['about', 'info', 'about']]]
+  ];
+  const all = SECS.flatMap(g => g[1]);
+  const sub = all.find(x => x[0] === ctx.query.sec);
   el.innerHTML = `
-    ${header(t('settings'), '#/more')}
-    <div class="settings">
+    ${sub ? header(t(sub[2]), '#/settings') : header(t('settings'), '#/more')}
+    <div class="settings ${sub ? 'is-sub' : 'is-index'}" ${sub ? `data-sec="${sub[0]}"` : ''}>
       <a class="card set-sec account-row" href="#/account">${icon('globe')}<span><b>${esc(account.user ? account.user.name : t('loginSignup'))}</b><small class="muted">${esc(account.user ? account.user.email : t('loginDesc'))}</small></span>${icon('chev', 'flip-rtl end')}</a>
       <section class="card set-sec" id="sec-general">
         <h3>${icon('globe')} ${esc(t('general'))}</h3>
-        <label class="set-col"><span>${esc(t('language'))}</span>
-          <select id="s-lang">${LANGS.map(l => opt(l.code, l.name + (l.code !== 'en' ? ' — ' + l.en : ''), L === l.code)).join('')}</select></label>
+        <div class="set-col"><span>${esc(t('language'))}</span>${langChoicesHtml(settings.lang, true)}</div>
         <div class="set-row"><span>${esc(t('theme'))}</span>
           <div class="seg sm">${['auto', 'light', 'dark'].map(v => `<button data-set-theme="${v}" class="${settings.theme === v ? 'on' : ''}">${esc(t('theme_' + v))}</button>`).join('')}</div></div>
         <label class="set-row"><span>${esc(t('largeText'))}<small>${esc(t('largeTextDesc'))}</small></span><input type="checkbox" class="switch" data-bool="largeText" ${settings.largeText ? 'checked' : ''}></label>
@@ -169,29 +177,44 @@ export async function render(el, ctx) {
         <div class="set-row"><span>${esc(t('compassOffset'))}<small>${esc(t('compassOffsetHint'))}</small></span><div class="stepper" id="s-coff"><button data-d="-1">${icon('minus')}</button><b>${num(settings.compassOffset)}°</b><button data-d="1">${icon('plus')}</button></div></div>
       </section>
 
-      <section class="card set-sec">
+      <section class="card set-sec" id="sec-backup">
         <h3>${icon('layers')} ${esc(t('backup'))}</h3>
         <div class="row gap"><button class="btn ghost grow sm" id="s-export">${icon('download')} ${esc(t('exportData'))}</button><label class="btn ghost grow sm">${icon('refresh')} ${esc(t('importData'))}<input type="file" accept="application/json" id="s-import" hidden></label></div>
         <button class="btn danger block sm mt" id="s-reset">${icon('trash')} ${esc(t('resetApp'))}</button>
       </section>
 
-      <section class="card set-sec about">
+      <section class="card set-sec about" id="sec-about">
         <img src="icon-192.png" alt="" width="56" height="56">
-        <div><b>${esc(t('appName'))}</b> <small class="muted">v2.0</small><p class="tiny muted">${esc(t('aboutText'))}</p></div>
+        <div><b>${esc(t('appName'))}</b> <small class="muted">v6.0</small><p class="tiny muted">${esc(t('aboutText'))}</p></div>
       </section>
     </div>`;
 
   const $ = s => el.querySelector(s);
   const rerender = () => render(el, ctx);
 
-  if (ctx.query.sec) setTimeout(() => { const sec = $('#sec-' + ctx.query.sec); sec && sec.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 50);
+  if (sub) {
+    el.querySelectorAll('.settings > .set-sec').forEach(x => { x.hidden = x.id !== 'sec-' + sub[0]; });
+    window.scrollTo(0, 0);
+  } else {
+    // the settings menu: one clear row per section with a short summary of the current value
+    const lang = (LANGS.find(l => l.code === settings.lang) || {}).name || '';
+    const method = (el.querySelector('#s-method option:checked') || {}).textContent || '';
+    const summary = {
+      general: `${lang} · ${t('theme_' + settings.theme)}`,
+      family: family.kids.length ? t('kidsCount', { n: num(family.kids.length) }) : t('noKidsYet'),
+      location: settings.location ? settings.location.name : t('notSet'),
+      prayer: (() => { const parts = method.split('—').map(x => x.trim()); return (parts[0] === t('autoMethod') && parts[1] ? parts[1] : parts[0]).split('(')[0].trim(); })(),
+      alerts: t('setDesc_alerts'), quran: t('setDesc_quran'), qibla: t('setDesc_qibla'), backup: t('setDesc_backup'), about: t('appName')
+    };
+    el.querySelectorAll('.settings > .set-sec').forEach(x => { if (x.id && x.id.startsWith('sec-')) x.hidden = true; });
+    const menu = document.createElement('div');
+    menu.className = 'set-menu';
+    menu.innerHTML = SECS.map(([g, items]) => `<h3 class="section-title">${esc(t(g))}</h3><div class="menu-list">${items.map(([id, ic, k]) =>
+      `<a class="menu-row" href="#/settings?sec=${id}"><span class="mr-ic ic-${id}">${icon(ic)}</span><span class="mr-text"><b>${esc(t(k))}</b><small>${esc(summary[id] || '')}</small></span>${icon('chev', 'flip-rtl mr-chev')}</a>`).join('')}</div>`).join('');
+    el.querySelector('.settings').appendChild(menu);
+  }
 
-  $('#s-lang').onchange = e => {
-    settings.lang = e.target.value;
-    const TR = { ur: 'ur.jalandhry', id: 'id.indonesian', tr: 'tr.diyanet', fr: 'fr.hamidullah', bn: 'bn.bengali', ms: 'ms.basmeih', ru: 'ru.kuliev', es: 'es.cortes', de: 'de.aburida', fa: 'fa.makarem', hi: 'hi.hindi', sw: 'sw.barwani', so: 'so.abduh', en: 'en.sahih' };
-    if (TR[settings.lang]) { settings.translation = TR[settings.lang]; settings.showTranslation = true; } else settings.showTranslation = false;
-    rerender();
-  };
+  bindLangChoices(el, () => rerender());
   el.querySelectorAll('[data-set-theme]').forEach(b => b.onclick = () => { settings.theme = b.dataset.setTheme; rerender(); });
   const ak = el.querySelector('#s-addkid');
   if (ak) ak.onclick = async () => { const { quickAddKid } = await import('./v-family.js'); quickAddKid(() => setTimeout(() => render(el, ctx), 200)); };

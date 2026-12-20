@@ -45,24 +45,32 @@ function dedupe(list) {
 }
 
 let lastCall = 0;
-async function overpass(query) {
-  // be polite to the free public servers: at most one request every 1.5 s from this phone
-  const wait = lastCall + 1500 - Date.now(); if (wait > 0) await new Promise(r => setTimeout(r, wait));
+/** Ask the public Overpass servers. Instead of waiting up to 25 s for each server in turn (the old "frozen" feeling),
+ *  start with the first server and bring in the next ones after a short delay; the first good answer wins and the rest are cancelled. */
+async function overpass(query, { timeout = 14000 } = {}) {
+  const wait = lastCall + 1200 - Date.now(); if (wait > 0) await new Promise(r => setTimeout(r, wait));
   lastCall = Date.now();
-  let lastErr;
-  for (const base of OVERPASS) {
-    try {
-      const r = await fetchWithTimeout(base, { method: 'POST', body: 'data=' + encodeURIComponent(query), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }, 25000);
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      const j = await r.json();
-      return dedupe((j.elements || []).map(toMosque).filter(Boolean));
-    } catch (e) { lastErr = e; }
-  }
-  throw lastErr || new Error('overpass');
+  const ctrls = OVERPASS.map(() => new AbortController());
+  const timers = [];
+  const attempt = (base, i) => new Promise((resolve, reject) => {
+    timers.push(setTimeout(async () => {
+      const ctl = ctrls[i]; const kill = setTimeout(() => ctl.abort(), timeout); timers.push(kill);
+      try {
+        const r = await fetch(base, { method: 'POST', body: 'data=' + encodeURIComponent(query), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: ctl.signal });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        resolve(await r.json());
+      } catch (e) { reject(e); }
+    }, i * 2500));
+  });
+  try {
+    const j = await Promise.any(OVERPASS.map(attempt));
+    return dedupe((j.elements || []).map(toMosque).filter(Boolean));
+  } catch (e) { throw new Error('overpass'); }
+  finally { timers.forEach(clearTimeout); ctrls.forEach(c => { try { c.abort(); } catch (e) { } }); }
 }
 // Everything OpenStreetMap uses for mosques and prayer rooms (including ones mapped without a religion tag)
 const NAME_RE = 'مسجد|جامع|مصلى|مصلي|masjid|masjed|mosque|musall?a|jami|cami';
-const Q = (sel, max = 600) => `[out:json][timeout:25];(
+const Q = (sel, max = 600) => `[out:json][timeout:15];(
 nwr["amenity"="place_of_worship"]["religion"~"^(muslim|islam|islamic)$"]${sel};
 nwr["building"="mosque"]${sel};
 nwr["amenity"="place_of_worship"][!"religion"]["name"~"${NAME_RE}",i]${sel};
@@ -92,19 +100,29 @@ export async function mosquesNear(lat, lng, radiusM = 1500) {
   } catch (e) { return c ? c.list : []; }
 }
 
-/** The nearest mosques to a point, sorted by distance: [{...mosque, meters}] (cached 7 days per ~500 m area) */
-export async function nearby(lat, lng, { radius = 3000, limit = 15 } = {}) {
+/** Cached nearest mosques for instant display (or null). Same shape as nearby(). */
+export function nearbyCached(lat, lng, { radius = 3000, limit = 15 } = {}) {
+  const cache = store.get('mqNearby', {});
+  // any cached search whose centre is within 400 m and whose radius covers this one
+  const hit = Object.values(cache).filter(c => c.lat != null && c.r >= radius && distanceKm(lat, lng, c.lat, c.lng) < 0.4).sort((a, b) => b.at - a.at)[0];
+  if (!hit) return null;
+  return { at: hit.at, list: rank(hit.list, lat, lng, radius, limit) };
+}
+const rank = (list, lat, lng, radius, limit) => list.map(m => ({ ...m, meters: distanceKm(lat, lng, m.lat, m.lng) * 1000 })).filter(m => m.meters <= radius * 1.05).sort((a, b) => a.meters - b.meters).slice(0, limit);
+
+/** The nearest mosques to a point, sorted by distance: [{...mosque, meters}] (cached 7 days per ~100 m area) */
+export async function nearby(lat, lng, { radius = 3000, limit = 15, fresh = false } = {}) {
   const key = `mq:${lat.toFixed(3)},${lng.toFixed(3)},${radius}`;
   const cache = store.get('mqNearby', {});
   let list;
-  if (cache[key] && Date.now() - cache[key].at < 7 * 864e5) list = cache[key].list;
+  if (!fresh && cache[key] && Date.now() - cache[key].at < 7 * 864e5) list = cache[key].list;
   else {
     list = await overpass(Q(`(around:${radius},${lat},${lng})`, 400));
-    const keys = Object.keys(cache); if (keys.length > 12) delete cache[keys.sort((a, b) => cache[a].at - cache[b].at)[0]];
-    cache[key] = { at: Date.now(), list: list.slice(0, 300) };
+    const keys = Object.keys(cache); if (keys.length > 15) delete cache[keys.sort((a, b) => cache[a].at - cache[b].at)[0]];
+    cache[key] = { at: Date.now(), lat, lng, r: radius, list: list.slice(0, 300) };
     store.set('mqNearby', cache);
   }
-  return list.map(m => ({ ...m, meters: distanceKm(lat, lng, m.lat, m.lng) * 1000 })).filter(m => m.meters <= radius * 1.05).sort((a, b) => a.meters - b.meters).slice(0, limit);
+  return rank(list, lat, lng, radius, limit);
 }
 export function nearest(list, lat, lng) {
   let best = null, bd = Infinity;
