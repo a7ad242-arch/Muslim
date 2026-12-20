@@ -185,7 +185,7 @@ export async function render(el, ctx) {
 
       <section class="card set-sec about" id="sec-about">
         <img src="icon-192.png" alt="" width="56" height="56">
-        <div><b>${esc(t('appName'))}</b> <small class="muted">v6.0</small><p class="tiny muted">${esc(t('aboutText'))}</p></div>
+        <div><b>${esc(t('appName'))}</b> <small class="muted">v6.2</small><p class="tiny muted">${esc(t('aboutText'))}</p></div>
       </section>
     </div>`;
 

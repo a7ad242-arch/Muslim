@@ -64,7 +64,7 @@ export async function render(el) {
       <div id="mn-groups">${groups.map(([g, color, items]) => `<section class="menu-group" data-g="${g}"><h3 class="section-title">${esc(t(g))}</h3><div class="menu-list ${color}">${items.map(([h, ic, k, d, val]) =>
         `<a class="menu-row" href="${h}" data-q="${esc((t(k) + ' ' + (d ? t(d) : '')).toLowerCase())}"><span class="mr-ic">${icon(ic)}</span><span class="mr-text"><b>${esc(t(k))}</b>${d ? `<small>${esc(t(d))}</small>` : ''}</span>${val ? `<em class="mr-val">${esc(val)}</em>` : ''}${icon('chev', 'flip-rtl mr-chev')}</a>`).join('')}</div></section>`).join('')}</div>
       <p class="muted center tiny" id="mn-none" hidden>${esc(t('noResults'))}</p>
-      <p class="tiny muted center pad-lg">${esc(t('installHint'))}<br>${esc(t('appName'))} · v6.0</p>
+      <p class="tiny muted center pad-lg">${esc(t('installHint'))}<br>${esc(t('appName'))} · v6.2</p>
     </div>`;
 
   const q = el.querySelector('#mn-q');

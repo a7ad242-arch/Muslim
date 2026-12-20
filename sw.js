@@ -1,5 +1,5 @@
 // Muslim — Service Worker: full offline support
-const VERSION = '4d98360548';
+const VERSION = 'b5ca93c90f';
 const SHELL = 'muslim-shell-' + VERSION;
 const DATA = 'muslim-data-v1';
 const FONTS = 'muslim-fonts-v1';
