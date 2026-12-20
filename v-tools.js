@@ -148,7 +148,7 @@ async function duas(el) {
       <h4>${esc(L === 'ar' ? d.ar : d.en)} <small class="muted">${esc(refLabel(d.q))}</small></h4>
       ${d.html ? `<p class="quran-text sm">${d.html}</p>` : `<p class="muted">${esc(t('quranTextNeeded'))}</p>`}
       ${d.tr ? `<p class="thikr-en">${esc(d.tr)}</p>` : ''}
-      <div class="thikr-foot"><a class="link" href="#/read/${d.q.split(':')[0]}?a=${d.q.split(':')[1].split('-')[0]}">${esc(t('openInQuran'))}</a><button class="icon-btn sm" data-copy="${i}">${icon('copy')}</button></div>
+      <div class="thikr-foot"><a class="link" href="#/read/${d.q.split(':')[0]}?a=${d.q.split(':')[1].split('-')[0]}">${esc(t('openInQuran'))}</a><button class="icon-btn sm" aria-label="${esc(t('copy'))}" data-copy="${i}">${icon('copy')}</button></div>
     </article>`).join('');
   list.addEventListener('click', async e => {
     const b = e.target.closest('[data-copy]'); if (!b) return;
@@ -189,7 +189,7 @@ function calendar(el, ctx) {
     const upcoming = upcomingEvents(Date.now(), zone, 380);
     el.innerHTML = `${header(t('calendar'), '#/more')}
       <section class="card cal">
-        <div class="cal-head" dir="ltr"><button class="icon-btn" id="c-prev">${icon('back')}</button><div class="center" dir="auto"><b>${esc(monthName)}</b><small class="muted block">${esc(hRange)}</small></div><button class="icon-btn" id="c-next">${icon('chev')}</button></div>
+        <div class="cal-head" dir="ltr"><button class="icon-btn" id="c-prev" aria-label="${esc(t('previous'))}">${icon('back')}</button><div class="center" dir="auto"><b>${esc(monthName)}</b><small class="muted block">${esc(hRange)}</small></div><button class="icon-btn" id="c-next" aria-label="${esc(t('next'))}">${icon('chev')}</button></div>
         <div class="cal-grid">${dows.map(d => `<div class="cal-dow">${esc(d)}</div>`).join('')}${cells}</div>
         <div class="cal-legend"><span><i class="lg-today"></i>${esc(t('today'))}</span><span><i class="lg-event"></i>${esc(t('occasion'))}</span><span><i class="lg-white"></i>${esc(t('whiteDays'))}</span></div>
       </section>
@@ -222,7 +222,7 @@ function timetable(el) {
     }
     const monthName = new Intl.DateTimeFormat(locale(), { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(y, m - 1, 2)));
     el.innerHTML = `${header(t('timetable'), '#/more', `<button class="icon-btn" id="tt-print" aria-label="${esc(t('print'))}">${icon('print')}</button>`)}
-      <div class="cal-head card" dir="ltr"><button class="icon-btn" id="tt-prev">${icon('back')}</button><div class="center" dir="auto"><b>${esc(monthName)}</b><small class="muted block">${esc(settings.location.name ? (L === 'ar' ? settings.location.nameAr : settings.location.name) : '')}</small></div><button class="icon-btn" id="tt-next">${icon('chev')}</button></div>
+      <div class="cal-head card" dir="ltr"><button class="icon-btn" id="tt-prev" aria-label="${esc(t('previous'))}">${icon('back')}</button><div class="center" dir="auto"><b>${esc(monthName)}</b><small class="muted block">${esc(settings.location.name ? (L === 'ar' ? settings.location.nameAr : settings.location.name) : '')}</small></div><button class="icon-btn" id="tt-next" aria-label="${esc(t('next'))}">${icon('chev')}</button></div>
       <div class="table-wrap card"><table class="tt"><thead><tr><th>${esc(t('day'))}</th>${PRAYERS.map(p => `<th>${esc(t('p_' + p))}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`;
     el.querySelector('#tt-prev').onclick = () => { ym = m === 1 ? [y - 1, 12] : [y, m - 1]; draw(); };
     el.querySelector('#tt-next').onclick = () => { ym = m === 12 ? [y + 1, 1] : [y, m + 1]; draw(); };
@@ -312,10 +312,10 @@ function converter(el) {
   const h = toHijri(Date.now(), DEVICE_TZ);
   el.innerHTML = `${header(t('dateConverter'), '#/more')}
     <section class="card set-sec"><h3>${icon('calendar')} ${esc(t('gregToHijri'))}</h3>
-      <input type="date" id="cv-g" value="${today.getFullYear()}-${pad2(today.getMonth() + 1)}-${pad2(today.getDate())}">
+      <input type="date" id="cv-g" aria-label="${esc(t('gregDate'))}" value="${today.getFullYear()}-${pad2(today.getMonth() + 1)}-${pad2(today.getDate())}">
       <div class="conv-out" id="cv-g-out"></div></section>
     <section class="card set-sec"><h3>${icon('moon')} ${esc(t('hijriToGreg'))}</h3>
-      <div class="grid3"><input type="number" id="cv-hd" min="1" max="30" value="${h.d}"><select id="cv-hm">${hijriMonths().map((m, i) => `<option value="${i + 1}" ${i + 1 === h.m ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select><input type="number" id="cv-hy" min="1300" max="1600" value="${h.y}"></div>
+      <div class="grid3"><input type="number" id="cv-hd" aria-label="${esc(t('hijriDayLbl'))}" min="1" max="30" value="${h.d}"><select id="cv-hm" aria-label="${esc(t('hijriMonthLbl'))}">${hijriMonths().map((m, i) => `<option value="${i + 1}" ${i + 1 === h.m ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select><input type="number" id="cv-hy" aria-label="${esc(t('hijriYearLbl'))}" min="1300" max="1600" value="${h.y}"></div>
       <div class="conv-out" id="cv-h-out"></div></section>
     <p class="tiny muted pad-x">${esc(t('hijriNote'))}</p>`;
   const g2h = () => {

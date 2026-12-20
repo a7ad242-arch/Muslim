@@ -1,6 +1,6 @@
 // Maps: mosques near me / near my child, and the family map (children's live location)
 import { settings, esc, icon, num, toast, debounce, sheet } from './util.js';
-import { t } from './i18n.js';
+import { t, tp } from './i18n.js';
 import { header } from './v-settings.js';
 import { nearby, nearbyCached, mosqueName, directionsUrl, searchPlace } from './mosques.js';
 import { getPosition } from './geo.js';
@@ -76,7 +76,7 @@ async function mosqueMap(el, ctx) {
   };
   const drawList = c => {
     el.querySelector('#mm-title').textContent = mode === 'me' ? t('nearestToYou') : t('nearestTo', { n: c.label });
-    el.querySelector('#mm-count').textContent = results.length ? t('mosquesFound', { n: num(results.length) }) : '';
+    el.querySelector('#mm-count').textContent = results.length ? tp('mosquesFound', results.length, { n: num(results.length) }) : '';
     listEl.innerHTML = results.map((m, i) => `<div class="mq-row" data-i="${i}" role="button" tabindex="0">
         <span class="mq-num">${num(i + 1)}</span>
         <span class="sr-main"><b>${esc(nameOf(m))}</b><small class="muted">${fmtDist(m.meters)} · 🚶 ${esc(walkText(m.meters))}</small></span>

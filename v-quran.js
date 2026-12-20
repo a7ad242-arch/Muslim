@@ -53,7 +53,7 @@ export async function render(el, ctx) {
     list.innerHTML = JUZ_STARTS.map(([s, a], i) => `<a class="surah-row" href="#/read/${s}?a=${a}">
       <span class="num-badge">${num(i + 1)}</span>
       <span class="sr-main"><b>${esc(t('juz'))} ${num(i + 1)}</b><small class="muted">${esc(L === 'ar' ? SURAHS[s - 1][0] : SURAHS[s - 1][1])} ${num(a)}</small></span>
-      <button class="pill sm" data-juzpage="${i + 1}">${icon('pages')}</button></a>`).join('');
+      <button class="pill sm" data-juzpage="${i + 1}" aria-label="${esc(t('openJuzPages', { n: num(i + 1) }))}">${icon('pages')}</button></a>`).join('');
     list.querySelectorAll('[data-juzpage]').forEach(b => b.onclick = async e => { e.preventDefault(); location.hash = '#/page/' + await firstPageOfJuz(+b.dataset.juzpage); });
   };
   const draw = () => { const cur = store.get('quranTab', 'surah'); el.querySelector('.search-box').hidden = cur !== 'surah'; cur === 'surah' ? drawSurahs(el.querySelector('#q-filter').value) : drawJuz(); };

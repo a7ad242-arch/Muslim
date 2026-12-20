@@ -27,7 +27,7 @@ export async function render(el) {
   const cardinal = isAr ? ['ش', 'ق', 'ج', 'غ'] : ['N', 'E', 'S', 'W'];
 
   el.innerHTML = `
-    <header class="topbar big"><h1>${esc(t('qiblaDirection'))}</h1><div class="topbar-actions"><a class="icon-btn" href="#/settings?sec=qibla">${icon('settings')}</a></div></header>
+    <header class="topbar big"><h1>${esc(t('qiblaDirection'))}</h1><div class="topbar-actions"><a class="icon-btn" href="#/settings?sec=qibla" aria-label="${esc(t('qiblaSettings'))}">${icon('settings')}</a></div></header>
     <div class="qibla-status" id="qb-status">${esc(t('compassTapStart'))}</div>
     <div class="compass-wrap" id="qb-wrap">
       <div class="phone-pointer"></div>

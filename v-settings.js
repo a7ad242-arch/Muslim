@@ -138,11 +138,11 @@ export async function render(el, ctx) {
         ${mid === 'makkah' ? `<label class="set-row"><span>${esc(t('ramadanIsha'))}</span><input type="checkbox" class="switch" data-bool="ramadanIsha120" ${settings.ramadanIsha120 ? 'checked' : ''}></label>` : ''}
         <h4>${esc(t('adjustMinutes'))} <small class="muted">${esc(t('adjustHint'))}</small></h4>
         <div class="adj-grid">${['fajr', 'sunrise', 'dhuhr', 'asr', 'maghrib', 'isha'].map(p => `
-          <div class="adj"><span>${esc(t('p_' + p))}</span><div class="stepper" data-adj="${p}"><button data-d="-1">${icon('minus')}</button><b>${num(settings.adjust[p] || 0)}</b><button data-d="1">${icon('plus')}</button></div><small class="muted">${T ? fmtTime(T[p], tz()) : ''}</small></div>`).join('')}</div>
+          <div class="adj"><span>${esc(t('p_' + p))}</span><div class="stepper" data-adj="${p}"><button data-d="-1" aria-label="${esc(t('decrease'))}">${icon('minus')}</button><b>${num(settings.adjust[p] || 0)}</b><button data-d="1" aria-label="${esc(t('increase'))}">${icon('plus')}</button></div><small class="muted">${T ? fmtTime(T[p], tz()) : ''}</small></div>`).join('')}</div>
         <h4>${esc(t('iqamaAfter'))}</h4>
         <div class="adj-grid">${['fajr', 'dhuhr', 'asr', 'maghrib', 'isha', 'jumuah'].map(p => `
-          <div class="adj"><span>${esc(t('p_' + p))}</span><div class="stepper" data-iq="${p}"><button data-d="-1">${icon('minus')}</button><b>${num(settings.iqama[p] ?? 0)}</b><button data-d="1">${icon('plus')}</button></div><small class="muted">${esc(t('minutes'))}</small></div>`).join('')}</div>
-        <div class="set-row"><span>${esc(t('hijriAdj'))}</span><div class="stepper" id="s-hadj"><button data-d="-1">${icon('minus')}</button><b>${num(settings.hijriAdj)}</b><button data-d="1">${icon('plus')}</button></div></div>
+          <div class="adj"><span>${esc(t('p_' + p))}</span><div class="stepper" data-iq="${p}"><button data-d="-1" aria-label="${esc(t('decrease'))}">${icon('minus')}</button><b>${num(settings.iqama[p] ?? 0)}</b><button data-d="1" aria-label="${esc(t('increase'))}">${icon('plus')}</button></div><small class="muted">${esc(t('minutes'))}</small></div>`).join('')}</div>
+        <div class="set-row"><span>${esc(t('hijriAdj'))}</span><div class="stepper" id="s-hadj"><button data-d="-1" aria-label="${esc(t('decrease'))}">${icon('minus')}</button><b>${num(settings.hijriAdj)}</b><button data-d="1" aria-label="${esc(t('increase'))}">${icon('plus')}</button></div></div>
       </section>
 
       <section class="card set-sec" id="sec-alerts">
@@ -174,7 +174,7 @@ export async function render(el, ctx) {
 
       <section class="card set-sec" id="sec-qibla">
         <h3>${icon('compass')} ${esc(t('qibla'))}</h3>
-        <div class="set-row"><span>${esc(t('compassOffset'))}<small>${esc(t('compassOffsetHint'))}</small></span><div class="stepper" id="s-coff"><button data-d="-1">${icon('minus')}</button><b>${num(settings.compassOffset)}°</b><button data-d="1">${icon('plus')}</button></div></div>
+        <div class="set-row"><span>${esc(t('compassOffset'))}<small>${esc(t('compassOffsetHint'))}</small></span><div class="stepper" id="s-coff"><button data-d="-1" aria-label="${esc(t('decrease'))}">${icon('minus')}</button><b>${num(settings.compassOffset)}°</b><button data-d="1" aria-label="${esc(t('increase'))}">${icon('plus')}</button></div></div>
       </section>
 
       <section class="card set-sec" id="sec-backup">
@@ -333,7 +333,7 @@ async function renderDownloads(el) {
       </section>
       <section class="card set-sec">
         <h3>${icon('headphones')} ${esc(t('audioDownloads'))} <small class="muted">${fmtBytes(total)}</small></h3>
-        ${reciterFiles.length ? reciterFiles.map(a => `<div class="dl-item"><div>${icon('headphones')}<span><b>${esc(describeAudio(a.url))}</b><small class="muted">${a.size ? fmtBytes(a.size) : ''}</small></span></div><button class="icon-btn" data-delurl="${esc(a.url)}">${icon('trash')}</button></div>`).join('') : `<p class="muted tiny">${esc(t('noAudioDownloads'))}</p>`}
+        ${reciterFiles.length ? reciterFiles.map(a => `<div class="dl-item"><div>${icon('headphones')}<span><b>${esc(describeAudio(a.url))}</b><small class="muted">${a.size ? fmtBytes(a.size) : ''}</small></span></div><button class="icon-btn" aria-label="${esc(t('delete'))}" data-delurl="${esc(a.url)}">${icon('trash')}</button></div>`).join('') : `<p class="muted tiny">${esc(t('noAudioDownloads'))}</p>`}
         <a class="btn ghost block sm" href="#/listen">${icon('download')} ${esc(t('downloadRecitations'))}</a>
       </section>
       ${est ? `<p class="tiny muted center">${esc(t('storageUsed'))}: ${fmtBytes(est.usage)} / ${fmtBytes(est.quota)}</p>` : ''}`;

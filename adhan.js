@@ -112,9 +112,9 @@ export async function requestNotifications() {
   if (Notification.permission === 'granted') return 'granted';
   try { return await Notification.requestPermission(); } catch (e) { return 'denied'; }
 }
-export async function notify(title, body, tag) {
+export async function notify(title, body, tag, url = './#/home') {
   if (!notifSupported() || Notification.permission !== 'granted') return;
-  const opts = { body, tag, icon: 'icon-192.png', badge: 'badge-96.png', renotify: true, vibrate: [300, 150, 300, 150, 600], requireInteraction: false, lang: settings.lang, dir: settings.lang === 'ar' ? 'rtl' : 'ltr', data: { url: './#/home' } };
+  const opts = { body, tag, icon: 'icon-192.png', badge: 'badge-96.png', renotify: true, vibrate: [300, 150, 300, 150, 600], requireInteraction: false, lang: settings.lang, dir: settings.lang === 'ar' ? 'rtl' : 'ltr', data: { url } };
   try {
     const reg = await navigator.serviceWorker?.getRegistration();
     if (reg) return reg.showNotification(title, opts);
@@ -164,9 +164,9 @@ function fire(ev) {
   } else if (ev.type === 'sunrise') {
     notify(t('sunriseTitle'), t('sunriseBody'), 'sunrise');
   } else if (ev.type === 'athkar') {
-    notify(t(ev.p === 'morning' ? 'athkarMorningTitle' : 'athkarEveningTitle'), t('athkarRemBody'), 'athkar-' + ev.p);
+    notify(t(ev.p === 'morning' ? 'athkarMorningTitle' : 'athkarEveningTitle'), t('athkarRemBody'), 'athkar-' + ev.p, './#/athkar/' + ev.p);
   } else if (ev.type === 'kahf') {
-    notify(t('kahfTitle'), t('kahfBody'), 'kahf');
+    notify(t('kahfTitle'), t('kahfBody'), 'kahf', './#/read/18');
   }
   handler(ev);
 }

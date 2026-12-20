@@ -213,6 +213,11 @@ function registerSW() {
   if (!('serviceWorker' in navigator) || !navigator.serviceWorker) return;
   const hadController = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController) swUpdated = true; });
+  // a tapped notification asks the open app to show its screen (only our own #/ screens are accepted)
+  navigator.serviceWorker.addEventListener('message', e => {
+    const g = e.data && e.data.go; if (typeof g !== 'string') return;
+    const h = g.slice(g.indexOf('#')); if (/^#\/[\w\/?=&.-]*$/.test(h) && location.hash !== h) location.hash = h;
+  });
   navigator.serviceWorker.register('sw.js').then(reg => {
     reg.addEventListener('updatefound', () => {
       const nw = reg.installing;

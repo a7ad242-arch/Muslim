@@ -13,7 +13,7 @@ export function authForm(mode = 'login') {
       <form class="auth-form" novalidate>
         <label class="set-col" data-only="signup" ${mode === 'signup' ? '' : 'hidden'}><span>${esc(t('yourName'))}</span><input name="name" type="text" autocomplete="name" maxlength="40"></label>
         <label class="set-col"><span>${esc(t('email'))}</span><input name="email" type="email" autocomplete="email" inputmode="email" dir="ltr" required></label>
-        <label class="set-col"><span>${esc(t('password'))}</span><div class="pw-wrap"><input name="password" type="password" autocomplete="${mode === 'login' ? 'current-password' : 'new-password'}" dir="ltr" minlength="6" required><button type="button" class="icon-btn sm" data-eye>${icon('eye')}</button></div></label>
+        <label class="set-col"><span>${esc(t('password'))}</span><div class="pw-wrap"><input name="password" type="password" autocomplete="${mode === 'login' ? 'current-password' : 'new-password'}" dir="ltr" minlength="6" required><button type="button" class="icon-btn sm" data-eye aria-label="${esc(t('showPassword'))}">${icon('eye')}</button></div></label>
         <p class="auth-err" hidden></p>
         <button class="btn primary block" type="submit">${esc(mode === 'login' ? t('login') : t('createAccount'))}</button>
         <button class="btn ghost block sm" type="button" data-forgot ${mode === 'login' && live ? '' : 'hidden'}>${esc(t('forgotPassword'))}</button>

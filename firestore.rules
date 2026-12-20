@@ -1,5 +1,5 @@
 rules_version = '2';
-// Muslim app — Firestore security rules (v4.1 hardened)
+// Muslim app — Firestore security rules (v6.2: profile fields limited)
 // Owner access works automatically once the owner email below is VERIFIED
 // (Owner Panel › "Verify my email"). Optionally also paste your UID instead of PASTE_OWNER_UID_HERE.
 service cloud.firestore {
@@ -24,14 +24,22 @@ service cloud.firestore {
     }
     function codePath(code) { return /databases/$(database)/documents/pairCodes/$(code); }
 
-    // Parent accounts
+    // Parent accounts — only the fields the app uses, with size limits on text
+    function profileOk(d) {
+      return shortStr(d.get('name', ''), 80) && shortStr(d.get('email', ''), 200)
+        && shortStr(d.get('lang', ''), 10) && shortStr(d.get('country', ''), 4)
+        && (!('data' in d) || d.data is map) && (!('lastActive' in d) || d.lastActive is number);
+    }
     match /users/{uid} {
       allow read: if isSelf(uid) || isOwner();
       allow create: if isSelf(uid)
+        && request.resource.data.keys().hasOnly(['name', 'email', 'role', 'blocked', 'createdAt', 'lang', 'country', 'data', 'lastActive'])
         && request.resource.data.role == 'parent'
-        && request.resource.data.blocked == false;
+        && request.resource.data.blocked == false
+        && profileOk(request.resource.data);
       allow update: if isOwner() || (isSelf(uid)
-        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'blocked']));
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'email', 'lang', 'country', 'data', 'lastActive'])
+        && profileOk(request.resource.data));
       allow delete: if isSelf(uid) || isOwner();
 
       // Children belong to their parent.

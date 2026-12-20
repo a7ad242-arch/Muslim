@@ -1,5 +1,5 @@
 // Muslim — Service Worker: full offline support
-const VERSION = '7859d887ec';
+const VERSION = '4d98360548';
 const SHELL = 'muslim-shell-' + VERSION;
 const DATA = 'muslim-data-v1';
 const FONTS = 'muslim-fonts-v1';
@@ -242,7 +242,8 @@ self.addEventListener('notificationclick', event => {
   const target = (event.notification.data && event.notification.data.url) || './#/home';
   event.waitUntil((async () => {
     const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    for (const c of all) { if ('focus' in c) { await c.focus(); return; } }
+    // app already open: bring it forward and tell it which screen to show
+    for (const c of all) { if ('focus' in c) { await c.focus(); try { c.postMessage({ go: target }); } catch (e) { } return; } }
     if (self.clients.openWindow) await self.clients.openWindow(target);
   })());
 });

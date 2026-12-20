@@ -61,7 +61,7 @@ export function renderGate(root, rerender) {
       <div class="gate-card">
         <h3>${esc(pf.os === 'ios' ? t('installIphone') : pf.os === 'android' ? t('installAndroid') : t('installComputer'))}</h3>
         <ol class="install-steps">${steps}</ol>
-        ${pf.os === 'desktop' ? `<div class="copy-link"><code dir="ltr">${esc(location.origin + location.pathname)}</code><button class="icon-btn sm" id="ig-copy">${icon('copy')}</button></div>` : ''}
+        ${pf.os === 'desktop' ? `<div class="copy-link"><code dir="ltr">${esc(location.origin + location.pathname)}</code><button class="icon-btn sm" id="ig-copy" aria-label="${esc(t('copy'))}">${icon('copy')}</button></div>` : ''}
       </div>
       <p class="gate-why">${esc(t('installWhy'))}</p>
     </div>`;

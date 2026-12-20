@@ -241,7 +241,7 @@ export async function render(el) {
     const dismissed = store.get('annDismissed', []);
     const a = list.find(x => !dismissed.includes(x.id));
     if (!a) return;
-    box.innerHTML = `<section class="card announce"><div>${icon('bell')}</div><div class="grow"><b>${esc(a.title)}</b>${a.body ? `<p>${esc(a.body)}</p>` : ''}</div><button class="icon-btn sm" id="ann-x">${icon('close')}</button></section>`;
+    box.innerHTML = `<section class="card announce"><div>${icon('bell')}</div><div class="grow"><b>${esc(a.title)}</b>${a.body ? `<p>${esc(a.body)}</p>` : ''}</div><button class="icon-btn sm" id="ann-x" aria-label="${esc(t('close'))}">${icon('close')}</button></section>`;
     box.querySelector('#ann-x').onclick = () => { store.set('annDismissed', [...dismissed, a.id].slice(-50)); box.innerHTML = ''; };
   }).catch(() => { });
 

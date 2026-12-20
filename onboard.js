@@ -51,7 +51,7 @@ export function runOnboarding(onFinish) {
     } else if (s === 'kids') {
       body = `<div class="ob-hero">🧒</div><h2>${esc(t('addYourKids'))}</h2><p class="muted">${esc(t('addKidsWhy'))}</p>
         <div class="ob-kids">${family.kids.map(k => `<span class="chip on">${esc(k.avatar)} ${esc(k.name)}</span>`).join('')}</div>
-        <div class="row gap"><input id="ob-kid" placeholder="${esc(t('childName'))}" maxlength="30" class="grow"><button class="btn primary" id="ob-addkid">${icon('plus')}</button></div>`;
+        <div class="row gap"><input id="ob-kid" placeholder="${esc(t('childName'))}" maxlength="30" class="grow"><button class="btn primary" id="ob-addkid" aria-label="${esc(t('addChild'))}">${icon('plus')}</button></div>`;
       footer = `<button class="btn ${family.kids.length ? 'primary' : 'ghost'} block" id="ob-next">${esc(family.kids.length ? t('next') : t('skip'))}</button>`;
     } else if (s === 'done') {
       body = `<div class="ob-hero">🌙</div><h2>${esc(t('allSet'))}</h2><p class="muted">${esc(t('allSetBody'))}</p>`;
@@ -59,7 +59,7 @@ export function runOnboarding(onFinish) {
     }
     wrap.dir = LANGS.find(l => l.code === settings.lang)?.rtl ? 'rtl' : 'ltr';
     wrap.innerHTML = `<div class="ob-inner">
-      <div class="ob-top">${i > 0 ? `<button class="icon-btn" id="ob-back">${icon('back', 'flip-rtl')}</button>` : '<span></span>'}
+      <div class="ob-top">${i > 0 ? `<button class="icon-btn" id="ob-back" aria-label="${esc(t('back'))}">${icon('back', 'flip-rtl')}</button>` : '<span></span>'}
         <div class="ob-dots">${STEPS.map((_, k) => `<i class="${k === i ? 'on' : k < i ? 'done' : ''}"></i>`).join('')}</div><span></span></div>
       <div class="ob-body">${body}</div><div class="ob-foot">${footer}</div></div>`;
     const $ = q => wrap.querySelector(q);

@@ -181,6 +181,13 @@ export function t(key, vars) {
   if (vars) s = s.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? '');
   return s;
 }
+/** Count-aware text: uses key_one / key_two / key_few / key_many when the language needs them (e.g. Arabic), else key */
+export function tp(key, count, vars = {}) {
+  let cat = 'other'; try { cat = new Intl.PluralRules(settings.lang).select(count); } catch (e) { }
+  const d = dicts[settings.lang] || en, k = key + '_' + cat;
+  let s = d[k] ?? d[key] ?? en[k] ?? en[key] ?? key;
+  return s.replace(/\{(\w+)\}/g, (_, x) => vars[x] ?? '');
+}
 export function applyI18n(root = document) {
   root.querySelectorAll('[data-i18n]').forEach(n => { n.textContent = t(n.dataset.i18n); });
 }

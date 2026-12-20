@@ -154,7 +154,7 @@ class Account extends EventTarget {
   }
   async updateName(name) {
     if (!this.user) return;
-    name = String(name).trim(); if (!name) return;
+    name = String(name).trim().slice(0, 40); if (!name) return;
     if (this.mode === 'firebase' && this.fb) {
       await this.fb.F.setDoc(this.fb.F.doc(this.fb.db, 'users', this.uid), { name }, { merge: true });
       try { await this.fb.A.updateProfile(this.fb.auth.currentUser, { displayName: name }); } catch (e) { }
