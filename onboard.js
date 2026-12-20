@@ -75,7 +75,7 @@ export function runOnboarding(onFinish) {
     }
     if ($('#ob-gps')) $('#ob-gps').onclick = async () => { const { requestGps } = await import('./v-settings.js'); if (await requestGps()) next(); };
     if ($('#ob-city')) $('#ob-city').onclick = async () => { const { openLocationPicker } = await import('./v-settings.js'); openLocationPicker(() => next()); };
-    if ($('#ob-notif')) $('#ob-notif').onclick = async () => { const { requestNotifications } = await import('./adhan.js'); await requestNotifications(); draw(); };
+    if ($('#ob-notif')) $('#ob-notif').onclick = async () => { const { requestNotifications } = await import('./adhan.js'); await requestNotifications(); ('Notification' in window && Notification.permission === 'granted') ? draw() : next(); };
     if ($('#ob-addkid')) {
       const add = async () => {
         const n = $('#ob-kid').value.trim(); if (!n) return;

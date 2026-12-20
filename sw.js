@@ -1,5 +1,5 @@
 // Muslim — Service Worker: full offline support
-const VERSION = 'ba093005b6';
+const VERSION = 'f650979fa1';
 const SHELL = 'muslim-shell-' + VERSION;
 const DATA = 'muslim-data-v1';
 const FONTS = 'muslim-fonts-v1';
@@ -47,6 +47,7 @@ const PRECACHE = [
   "./mapkit.js",
   "./maskable-192.png",
   "./maskable-512.png",
+  "./mosque-core.js",
   "./mosques.js",
   "./names.js",
   "./onboard.js",
@@ -169,6 +170,8 @@ self.addEventListener('fetch', event => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
+  // Our server functions (/api/…) are live answers: never serve them from the app-file cache
+  if (url.origin === location.origin && (url.pathname.startsWith('/api/') || url.pathname.startsWith('/.netlify/'))) return;
 
   // App navigation → always serve the app shell (works offline)
   if (req.mode === 'navigate' && url.origin === location.origin) {

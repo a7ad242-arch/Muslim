@@ -1,9 +1,9 @@
 // Mosques from OpenStreetMap (Overpass API) + Leaflet map loader
 import { fetchWithTimeout, store } from './util.js';
 import { distanceKm } from './geo.js';
+import { serversFor, buildQuery, raceServers } from './mosque-core.js';
 
 const LEAF = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/';
-const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
 
 let leafletP = null;
 export function loadLeaflet() {
@@ -25,68 +25,33 @@ export function loadLeaflet() {
 export const OSM_TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 export const OSM_ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
 
-function toMosque(e) {
-  const lat = e.lat ?? (e.center && e.center.lat), lng = e.lon ?? (e.center && e.center.lon);
-  if (lat == null || lng == null) return null;
-  const tg = e.tags || {};
-  const small = tg.place_of_worship === 'musalla' || tg.place_of_worship === 'prayer_room' || /مصل[ىي]|musall?a|prayer\s*room/i.test(tg.name || '');
-  return { id: e.type[0] + e.id, lat, lng, name: tg.name || '', nameAr: tg['name:ar'] || '', nameEn: tg['name:en'] || '', small, jumuah: /friday|jum/i.test(tg.description || '') };
-}
-
-// remove duplicates: the same mosque is often mapped as a point AND a building outline
-function dedupe(list) {
-  const out = [];
-  for (const m of list) {
-    const twin = out.find(o => distanceKm(o.lat, o.lng, m.lat, m.lng) < 0.06 && (!o.name || !m.name || o.name === m.name));
-    if (twin) { if (!twin.name && m.name) Object.assign(twin, { name: m.name, nameAr: m.nameAr, nameEn: m.nameEn }); continue; }
-    out.push(m);
-  }
-  return out;
-}
-
-let lastCall = 0;
-/** Ask the public Overpass servers. Instead of waiting up to 25 s for each server in turn (the old "frozen" feeling),
- *  start with the first server and bring in the next ones after a short delay; the first good answer wins and the rest are cancelled. */
-async function overpass(query, { timeout = 14000 } = {}) {
-  const wait = lastCall + 1200 - Date.now(); if (wait > 0) await new Promise(r => setTimeout(r, wait));
-  lastCall = Date.now();
-  const ctrls = OVERPASS.map(() => new AbortController());
-  const timers = [];
-  const attempt = (base, i) => new Promise((resolve, reject) => {
-    timers.push(setTimeout(async () => {
-      const ctl = ctrls[i]; const kill = setTimeout(() => ctl.abort(), timeout); timers.push(kill);
-      try {
-        const r = await fetch(base, { method: 'POST', body: 'data=' + encodeURIComponent(query), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: ctl.signal });
-        if (!r.ok) throw new Error('HTTP ' + r.status);
-        resolve(await r.json());
-      } catch (e) { reject(e); }
-    }, i * 2500));
-  });
+// Where mosque results come from, fastest first:
+//  1. our own server (/api/mosques): one shared, saved answer per ~1 km area for everyone, so it is quick and
+//     keeps working when the free map servers are down;
+//  2. the free OpenStreetMap (Overpass) servers directly, several at once — the first good answer wins.
+let apiOffUntil = 0, lastDirect = 0;
+const API_R = r => r <= 1000 ? 1000 : r <= 3000 ? 3000 : 5000;
+async function fromApi(lat, lng, radius) {
+  if (Date.now() < apiOffUntil || /^(localhost|127\.)/.test(location.hostname)) throw new Error('api-off');
   try {
-    const j = await Promise.any(OVERPASS.map(attempt));
-    return dedupe((j.elements || []).map(toMosque).filter(Boolean));
-  } catch (e) { throw new Error('overpass'); }
-  finally { timers.forEach(clearTimeout); ctrls.forEach(c => { try { c.abort(); } catch (e) { } }); }
+    // only the ~1 km area is sent (never the exact spot); the list is sorted by real distance on the phone
+    const r = await fetchWithTimeout(`/api/mosques?lat=${lat.toFixed(2)}&lng=${lng.toFixed(2)}&r=${API_R(radius)}`, {}, 14000);
+    if (r.status === 404) { apiOffUntil = Date.now() + 864e5; throw new Error('api-missing'); }
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const j = await r.json();
+    if (!Array.isArray(j.list)) throw new Error('bad');
+    return j.list;
+  } catch (e) { if (e.name === 'AbortError' || e.name === 'TimeoutError') apiOffUntil = Date.now() + 5 * 60e3; throw e; }
 }
-// Everything OpenStreetMap uses for mosques and prayer rooms (including ones mapped without a religion tag)
-const NAME_RE = 'مسجد|جامع|مصلى|مصلي|masjid|masjed|mosque|musall?a|jami|cami';
-const Q = (sel, max = 600) => `[out:json][timeout:15];(
-nwr["amenity"="place_of_worship"]["religion"~"^(muslim|islam|islamic)$"]${sel};
-nwr["building"="mosque"]${sel};
-nwr["amenity"="place_of_worship"][!"religion"]["name"~"${NAME_RE}",i]${sel};
-nwr["place_of_worship"~"^(musalla|prayer_room|mosque)$"]["religion"!~"^(christian|jewish|hindu|buddhist|sikh)$"]${sel};
-);out center ${max};`;
-
-/** Mosques inside a map area {s,w,n,e} */
-const bboxCache = new Map();
-export async function mosquesInBox(b) {
-  const r = v => Math.round(v * 50) / 50; // ~2 km grid to reuse results
-  const key = [r(b.s), r(b.w), r(b.n), r(b.e)].join(',');
-  if (bboxCache.has(key)) return bboxCache.get(key);
-  const list = await overpass(Q(`(${b.s},${b.w},${b.n},${b.e})`));
-  bboxCache.set(key, list);
-  if (bboxCache.size > 40) bboxCache.delete(bboxCache.keys().next().value);
-  return list;
+async function direct(lat, lng, radius) {
+  const wait = lastDirect + 1200 - Date.now(); if (wait > 0) await new Promise(r => setTimeout(r, wait));
+  lastDirect = Date.now();
+  return raceServers(serversFor(lat, lng), buildQuery(lat, lng, radius, 400), { timeout: 15000, stagger: 1200 });
+}
+/** Mosques around a point from the network (server first, then public servers). Throws if nothing answers. */
+export async function fetchMosques(lat, lng, radius) {
+  try { return await fromApi(lat, lng, radius); }
+  catch (e) { return await direct(lat, lng, radius); }
 }
 
 /** Mosques around a point (cached on the phone, refreshed when you move > 700 m) */
@@ -94,7 +59,7 @@ export async function mosquesNear(lat, lng, radiusM = 1500) {
   const c = store.get('nearMosques', null);
   if (c && distanceKm(lat, lng, c.lat, c.lng) < 0.7 && Date.now() - c.at < 7 * 864e5 && (c.r || 1500) >= radiusM) return c.list;
   try {
-    const list = await overpass(Q(`(around:${radiusM},${lat},${lng})`));
+    const list = await fetchMosques(lat, lng, radiusM);
     store.set('nearMosques', { lat, lng, r: radiusM, at: Date.now(), list: list.slice(0, 200) });
     return list;
   } catch (e) { return c ? c.list : []; }
@@ -117,7 +82,7 @@ export async function nearby(lat, lng, { radius = 3000, limit = 15, fresh = fals
   let list;
   if (!fresh && cache[key] && Date.now() - cache[key].at < 7 * 864e5) list = cache[key].list;
   else {
-    list = await overpass(Q(`(around:${radius},${lat},${lng})`, 400));
+    list = await fetchMosques(lat, lng, radius);
     const keys = Object.keys(cache); if (keys.length > 15) delete cache[keys.sort((a, b) => cache[a].at - cache[b].at)[0]];
     cache[key] = { at: Date.now(), lat, lng, r: radius, list: list.slice(0, 300) };
     store.set('mqNearby', cache);

@@ -102,6 +102,8 @@ self.addEventListener('fetch', event => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
+  // Our server functions (/api/…) are live answers: never serve them from the app-file cache
+  if (url.origin === location.origin && (url.pathname.startsWith('/api/') || url.pathname.startsWith('/.netlify/'))) return;
 
   // App navigation → always serve the app shell (works offline)
   if (req.mode === 'navigate' && url.origin === location.origin) {
